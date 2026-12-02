@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { CATEGORY_BGS, CATEGORY_COLORS, CATEGORY_ICONS } from '../../lib/constants';
+import { CATEGORY_BGS, CATEGORY_COLORS, CATEGORY_ICONS, INCOME_ICON } from '../../lib/constants';
 import { formatCurrency, parseLocalDate } from '../../lib/format';
 import type { Transaction } from '../../lib/db/queries';
 import tw from '../../lib/tw';
@@ -9,7 +9,7 @@ import tw from '../../lib/tw';
 export function TransactionDetails({ tx }: { tx: Transaction }) {
   const isIncome = tx.type === 'income';
   const icon = isIncome
-    ? 'trending-up-outline'
+    ? INCOME_ICON
     : (CATEGORY_ICONS[tx.category] || 'ellipsis-horizontal-outline');
   const iconColor = isIncome
     ? '#16A34A'

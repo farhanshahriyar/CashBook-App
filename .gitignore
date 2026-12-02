@@ -42,3 +42,5 @@ yarn-error.*
 CLAUDE.md
 /.claude
 /.claude/settings.local.json
+# unit test build output
+.test-build/

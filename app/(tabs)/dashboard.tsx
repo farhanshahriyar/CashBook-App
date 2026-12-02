@@ -5,25 +5,62 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
+  Alert,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFinance } from '../../contexts/FinanceContext';
 import { useUser } from '../../contexts/UserContext';
+import { usePlanner } from '../../contexts/PlannerContext';
+import { TransactionForm } from '../../components/finance/TransactionForm';
 import { BalanceCard } from '../../components/finance/BalanceCard';
 import { AppModal } from '../../components/ui/Modal';
 import { TransactionDetails } from '../../components/finance/TransactionDetails';
-import { COLORS, CATEGORY_ICONS, CATEGORY_COLORS } from '../../lib/constants';
-import { formatCurrency } from '../../lib/format';
+import { COLORS, CATEGORY_ICONS, CATEGORY_COLORS, INCOME_ICON } from '../../lib/constants';
+import { formatCurrency, formatDate, getLocalDateString } from '../../lib/format';
+import { billStatus, daysBetween, sortBillsByDue, type BillStatus } from '../../lib/planner';
 import type { Transaction } from '../../lib/db/queries';
 
 export default function DashboardScreen() {
-  const { balance, monthlyIncome, monthlyExpense, transactions, goals, loading } = useFinance();
+  const router = useRouter();
+  const { balance, monthlyIncome, monthlyExpense, transactions, goals, loading, addTransaction } = useFinance();
   const { profile } = useUser();
+  const { bills, budgetStatuses } = usePlanner();
   const recentTransactions = transactions.slice(0, 5);
   const activeGoals = goals.slice(0, 3);
   const [viewTx, setViewTx] = useState<Transaction | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+
+  const today = getLocalDateString();
+  const upcomingBills = sortBillsByDue(bills).filter((b) => b.isActive).slice(0, 3);
+  const overBudget = budgetStatuses.filter((b) => b.state === 'over').length;
+  const nearBudget = budgetStatuses.filter((b) => b.state === 'warning').length;
+
+  const handleAdd = async (data: { type: 'income' | 'expense'; amount: number; category: string; note: string; date: string }) => {
+    try {
+      await addTransaction(data);
+      setShowAdd(false);
+    } catch (err) {
+      console.error('Save transaction failed:', err);
+      Alert.alert('Not saved', 'Could not save the transaction. Please try again.');
+    }
+  };
+
+  const quickActions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; tint: string; bg: string; onPress: () => void }[] = [
+    { key: 'add', label: 'Add', icon: 'add-circle-outline', tint: COLORS.primary, bg: '#DCFCE7', onPress: () => setShowAdd(true) },
+    { key: 'budgets', label: 'Budgets', icon: 'pie-chart-outline', tint: '#7C3AED', bg: '#EDE9FE', onPress: () => router.push('/budgets') },
+    { key: 'bills', label: 'Bills', icon: 'calendar-outline', tint: '#2563EB', bg: '#DBEAFE', onPress: () => router.push('/bills') },
+    { key: 'debts', label: 'Lend/Borrow', icon: 'people-outline', tint: '#D97706', bg: '#FEF3C7', onPress: () => router.push('/debts') },
+  ];
+
+  const billLabel = (status: BillStatus, dueDate: string) => {
+    const days = daysBetween(today, dueDate);
+    if (status === 'overdue') return 'Overdue by ' + -days + (days === -1 ? ' day' : ' days');
+    if (status === 'due-today') return 'Due today';
+    return 'Due ' + formatDate(dueDate);
+  };
 
   if (loading) {
     return (
@@ -67,6 +104,65 @@ export default function DashboardScreen() {
         {/* Bottom Content Section */}
         <View style={styles.contentSection}>
           
+          {/* Quick Actions */}
+          <View style={styles.quickRow}>
+            {quickActions.map((a) => (
+              <TouchableOpacity key={a.key} style={styles.quickItem} onPress={a.onPress} activeOpacity={0.75} accessibilityLabel={a.label}>
+                <View style={[styles.quickIcon, { backgroundColor: a.bg }]}>
+                  <Ionicons name={a.icon} size={22} color={a.tint} />
+                </View>
+                <Text style={styles.quickLabel} numberOfLines={1}>{a.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Budget attention banner */}
+          {(overBudget > 0 || nearBudget > 0) && (
+            <TouchableOpacity style={styles.alertBanner} onPress={() => router.push('/budgets')} activeOpacity={0.8}>
+              <Ionicons name="warning-outline" size={18} color="#B45309" />
+              <Text style={styles.alertText}>
+                {overBudget > 0
+                  ? overBudget + (overBudget === 1 ? ' budget' : ' budgets') + ' exceeded this month'
+                  : nearBudget + (nearBudget === 1 ? ' budget is' : ' budgets are') + ' above 80% this month'}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#B45309" />
+            </TouchableOpacity>
+          )}
+
+          {/* Upcoming Bills */}
+          {upcomingBills.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Upcoming Bills</Text>
+                <TouchableOpacity onPress={() => router.push('/bills')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.sectionLink}>See all</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={[styles.txCard, { marginBottom: 24 }]}>
+                {upcomingBills.map((bill, index) => {
+                  const status = billStatus(bill, today);
+                  return (
+                    <TouchableOpacity key={bill.id} activeOpacity={0.7} onPress={() => router.push('/bills')}>
+                      {index > 0 && <View style={styles.txDivider} />}
+                      <View style={styles.txRow}>
+                        <View style={[styles.txIcon, { backgroundColor: BILL_TONE[status].bg }]}>
+                          <Ionicons name="receipt-outline" size={18} color={BILL_TONE[status].fg} />
+                        </View>
+                        <View style={styles.txInfo}>
+                          <Text style={styles.txTitle} numberOfLines={1}>{bill.title}</Text>
+                          <Text style={[styles.txCategory, { color: BILL_TONE[status].fg }]}>
+                            {billLabel(status, bill.dueDate)}
+                          </Text>
+                        </View>
+                        <Text style={[styles.txAmount, { color: COLORS.text }]}>{formatCurrency(bill.amount)}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </>
+          )}
+
           {/* Active Goals */}
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Active Goals</Text>
@@ -138,7 +234,7 @@ export default function DashboardScreen() {
               {recentTransactions.map((tx, index) => {
                 const isIncome = tx.type === 'income';
                 const icon = isIncome
-                  ? 'trending-up-outline'
+                  ? INCOME_ICON
                   : (CATEGORY_ICONS[tx.category] || 'ellipsis-horizontal-outline');
                 const iconColor = isIncome
                   ? '#16A34A'
@@ -179,11 +275,59 @@ export default function DashboardScreen() {
       <AppModal visible={!!viewTx} onClose={() => setViewTx(null)} title="Transaction Details">
         {viewTx && <TransactionDetails tx={viewTx} />}
       </AppModal>
+
+      {/* Quick add */}
+      <AppModal visible={showAdd} onClose={() => setShowAdd(false)} title="Add Transaction">
+        {showAdd && <TransactionForm onSubmit={handleAdd} />}
+      </AppModal>
     </View>
   );
 }
 
+const BILL_TONE: Record<BillStatus, { fg: string; bg: string }> = {
+  overdue: { fg: '#DC2626', bg: '#FEE2E2' },
+  'due-today': { fg: '#D97706', bg: '#FEF3C7' },
+  'due-soon': { fg: '#D97706', bg: '#FEF3C7' },
+  upcoming: { fg: '#2563EB', bg: '#DBEAFE' },
+  paid: { fg: '#16A34A', bg: '#DCFCE7' },
+};
+
 const styles = StyleSheet.create({
+  quickRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    marginBottom: 16,
+  },
+  quickItem: { flex: 1, alignItems: 'center' },
+  quickIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  quickLabel: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  alertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 20,
+  },
+  alertText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#92400E' },
+  sectionLink: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',

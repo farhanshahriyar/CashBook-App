@@ -1,10 +1,8 @@
+import { formatTaka } from './money';
+
+/** Formats an amount in Taka, e.g. "৳1,500" or "৳99.50" (same on every device). */
 export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'BDT',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return formatTaka(amount);
 }
 
 export function formatDate(dateStr: string): string {

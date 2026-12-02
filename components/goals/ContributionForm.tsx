@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, TextInput } from 'react-native';
 import { COLORS } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
+import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
 
 interface ContributionFormProps {
@@ -14,11 +15,18 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
   const remaining = Math.max(goal.targetAmount - goal.savedAmount, 0);
   const progress = goal.targetAmount > 0 ? (goal.savedAmount / goal.targetAmount) * 100 : 0;
 
-  const isValid = amount && parseFloat(amount) > 0 && parseFloat(amount) <= remaining;
+  // BUG FIX: over-limit amounts silently disabled the button with no explanation.
+  const parsed = parseAmount(amount);
+  let error: string | null = null;
+  if (amount.length > 0) {
+    if (parsed === null) error = amountError(amount);
+    else if (parsed > remaining) error = `Only ${formatCurrency(remaining)} is left to reach this goal`;
+  }
+  const isValid = parsed !== null && error === null;
 
   const handleSubmit = () => {
-    if (!isValid) return;
-    onSubmit(parseFloat(amount));
+    if (!isValid || parsed === null) return;
+    onSubmit(parsed);
   };
 
   return (
@@ -55,8 +63,10 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
           placeholderTextColor={COLORS.textSecondary}
           keyboardType="decimal-pad"
           returnKeyType="done"
+          accessibilityLabel="Contribution amount"
         />
       </View>
+      {!!error && <Text style={styles.errorText}>{error}</Text>}
 
       {/* Submit Button */}
       <TouchableOpacity
@@ -164,6 +174,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontWeight: '500',
+  },
+
+  errorText: {
+    fontSize: 13,
+    color: COLORS.expense,
+    marginTop: -14,
+    marginBottom: 18,
   },
 
   // Submit Button

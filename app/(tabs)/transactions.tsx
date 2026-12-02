@@ -13,7 +13,7 @@ import { useFinance } from '../../contexts/FinanceContext';
 import { AppModal } from '../../components/ui/Modal';
 import { TransactionForm } from '../../components/finance/TransactionForm';
 import { TransactionDetails } from '../../components/finance/TransactionDetails';
-import { CATEGORY_BGS, CATEGORY_COLORS, CATEGORY_ICONS, COLORS } from '../../lib/constants';
+import { CATEGORY_BGS, CATEGORY_COLORS, CATEGORY_ICONS, COLORS, INCOME_ICON } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
 import { parseLocalDate } from '../../lib/format';
 import type { Transaction } from '../../lib/db/queries';
@@ -42,19 +42,25 @@ export default function TransactionsScreen() {
       return true;
     });
 
-    const groups: { [key: string]: { date: string; transactions: typeof transactions } } = {};
+    // BUG FIX: groups were keyed by weekday + month/day only, so the same date in
+    // different years merged into one group. Key by the date itself; show the
+    // year in the label when it is not the current year.
+    const currentYear = new Date().getFullYear();
+    const groups: { [key: string]: { label: string; transactions: typeof transactions } } = {};
     filtered.forEach(tx => {
-      const dateObj = parseLocalDate(tx.date);
-      const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
-      const monthDay = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
-      const key = `${dayName}, ${monthDay}`;
-      if (!groups[key]) groups[key] = { date: tx.date, transactions: [] };
-      groups[key].transactions.push(tx);
+      if (!groups[tx.date]) {
+        const dateObj = parseLocalDate(tx.date);
+        const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+        const monthDay = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+        const year = dateObj.getFullYear() !== currentYear ? ` ${dateObj.getFullYear()}` : '';
+        groups[tx.date] = { label: `${dayName}, ${monthDay}${year}`, transactions: [] };
+      }
+      groups[tx.date].transactions.push(tx);
     });
 
     return Object.entries(groups)
-      .sort((a, b) => b[1].date.localeCompare(a[1].date))
-      .map(([key, value]) => [key, value.transactions] as [string, typeof transactions]);
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([, value]) => [value.label, value.transactions] as [string, typeof transactions]);
   }, [transactions, filter]);
 
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
@@ -85,19 +91,26 @@ export default function TransactionsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => removeTransaction(tx.id),
+          onPress: () => removeTransaction(tx.id).catch(() => Alert.alert('Error', 'Could not delete the transaction. Please try again.')),
         },
       ]
     );
   };
 
-  const handleSubmit = (data: { type: 'income' | 'expense'; amount: number; category: string; note: string; date: string }) => {
-    if (mode === ModalMode.EDIT && selectedTx) {
-      editTransaction({ ...data, id: selectedTx.id });
-    } else {
-      addTransaction(data);
+  // BUG FIX: the database call was not awaited, so a failed save closed the form
+  // and lost the entry without telling the user.
+  const handleSubmit = async (data: { type: 'income' | 'expense'; amount: number; category: string; note: string; date: string }) => {
+    try {
+      if (mode === ModalMode.EDIT && selectedTx) {
+        await editTransaction({ ...data, id: selectedTx.id });
+      } else {
+        await addTransaction(data);
+      }
+      closeModal();
+    } catch (err) {
+      console.error('Save transaction failed:', err);
+      Alert.alert('Not saved', 'Could not save the transaction. Please try again.');
     }
-    closeModal();
   };
 
   const getCategoryConfig = (category: string) => {
@@ -174,7 +187,7 @@ export default function TransactionsScreen() {
                   >
                     <View style={tw`w-12 h-12 rounded-full items-center justify-center ${isIncome ? 'bg-green-100' : conf.bg}`}>
                       <Ionicons
-                        name={(isIncome ? 'trending-up-outline' : conf.icon) as any}
+                        name={(isIncome ? INCOME_ICON : conf.icon) as any}
                         size={20}
                         color={isIncome ? '#16A34A' : conf.color}
                       />

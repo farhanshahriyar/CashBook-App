@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, GOAL_EMOJIS } from '../../lib/constants';
+import { formatCurrency } from '../../lib/format';
+import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
 
 // Helper function to calculate a date that is X months in the future,
@@ -55,7 +57,22 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
   const [selectedDeadline, setSelectedDeadline] = useState(90);
   const [selectedColor, setSelectedColor] = useState(goal?.color ?? GOAL_COLORS[0]);
 
-  const isValid = title.trim().length > 0 && targetAmount && parseFloat(targetAmount) > 0;
+  // Strict parsing (parseFloat accepted "50abc" and dropped decimals after a comma)
+  const parsedTarget = parseAmount(targetAmount);
+  const startTrim = startingAmount.trim();
+  const parsedStart = startTrim === '' || Number(startTrim) === 0 ? 0 : parseAmount(startTrim);
+  const savedSoFar = goal ? goal.savedAmount : parsedStart ?? 0;
+
+  let formError: string | null = null;
+  if (targetAmount.length > 0 && parsedTarget === null) formError = amountError(targetAmount);
+  else if (!goal && parsedStart === null) formError = 'Starting amount: use numbers only, with up to 2 decimals';
+  else if (parsedTarget !== null && savedSoFar > parsedTarget) {
+    formError = goal
+      ? `Target can't be less than the ${formatCurrency(goal.savedAmount)} already saved`
+      : 'Starting amount cannot be more than the target';
+  }
+
+  const isValid = title.trim().length > 0 && parsedTarget !== null && formError === null;
 
   // Calculate target date based on deadline (convert days to months for month arithmetic)
   const months = Math.round(selectedDeadline / 30);
@@ -67,12 +84,12 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
   });
 
   const handleSubmit = () => {
-    if (!isValid) return;
+    if (!isValid || parsedTarget === null) return;
     onSubmit({
       title: title.trim(),
-      targetAmount: parseFloat(targetAmount),
+      targetAmount: parsedTarget,
       // When editing, preserve the current savedAmount from DB to avoid overwriting contributions
-      savedAmount: goal ? goal.savedAmount : (parseFloat(startingAmount) || 0),
+      savedAmount: savedSoFar,
       emoji,
       color: selectedColor,
     });
@@ -202,6 +219,8 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
           </TouchableOpacity>
         ))}
       </View>
+
+      {!!formError && <Text style={styles.errorText}>{formError}</Text>}
 
       {/* Submit Button */}
       <TouchableOpacity
@@ -340,6 +359,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 4,
+  },
+
+  errorText: {
+    fontSize: 13,
+    color: COLORS.expense,
+    marginBottom: 12,
   },
 
   // Submit

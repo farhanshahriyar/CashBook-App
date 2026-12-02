@@ -59,15 +59,29 @@ export const CATEGORY_BGS: Record<string, string> = {
   Other: 'bg-slate-100',
 };
 
+// Ionicons outline set, chosen so each icon reads as its category at a glance.
 export const CATEGORY_ICONS: Record<string, string> = {
-  'Food & Drink': 'fast-food-outline',
-  Transport: 'navigate-outline',
-  Entertainment: 'headset-outline',
+  'Food & Drink': 'restaurant-outline',
+  Transport: 'bus-outline',
+  Entertainment: 'film-outline',
   Shopping: 'bag-handle-outline',
   Housing: 'home-outline',
-  Health: 'heart-outline',
+  Health: 'medkit-outline',
   Education: 'school-outline',
-  Other: 'ellipsis-horizontal-outline',
+  Other: 'pricetag-outline',
+};
+
+/** Icon used for income rows and amounts. */
+export const INCOME_ICON = 'trending-up-outline';
+
+/** Brand palette extension for dark hero surfaces (Profile, feature headers). */
+export const SURFACE = {
+  navy: '#0F172A', // same as the splash background
+  navySoft: '#1E293B',
+  glass: 'rgba(255,255,255,0.08)',
+  glassBorder: 'rgba(255,255,255,0.14)',
+  glow: 'rgba(22,163,74,0.35)',
+  mutedOnDark: 'rgba(255,255,255,0.65)',
 };
 
 export const GOAL_EMOJIS = [

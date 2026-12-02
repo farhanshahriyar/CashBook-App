@@ -9,7 +9,9 @@ import {
 } from 'react-native';
 import { COLORS, TRANSACTION_CATEGORIES, CATEGORY_COLORS } from '../../lib/constants';
 import { getLocalDateString } from '../../lib/format';
+import { amountError, parseAmount } from '../../lib/money';
 import type { Transaction } from '../../lib/db/queries';
+import { DateField } from '../ui/DateField';
 
 interface TransactionFormProps {
   transaction?: Transaction;
@@ -30,21 +32,26 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
   const [note, setNote] = useState(transaction?.note?.split('\n').slice(1).join('\n') ?? '');
 
   const today = getLocalDateString();
-  const isValid = amount && parseFloat(amount) > 0 && category;
+  // BUG FIX: new transactions were always dated today, so past spending could not be recorded.
+  const [date, setDate] = useState<string>(transaction?.date ?? today);
+  // BUG FIX: parseFloat accepted "12abc" (as 12) and "12,5" (as 12, from comma decimal keyboards).
+  const parsedAmount = parseAmount(amount);
+  const amountMessage = amount.length > 0 ? amountError(amount) : null;
+  const isValid = parsedAmount !== null && !!category;
 
   const handleSubmit = () => {
-    if (!isValid) return;
-    
+    if (!isValid || parsedAmount === null) return;
+
     // Combine title and optional note using a newline delimiter
     // to store both fields in the single 'note' DB column
     const finalNote = [title.trim(), note.trim()].filter(Boolean).join('\n');
 
     onSubmit({
       type,
-      amount: parseFloat(amount),
+      amount: parsedAmount,
       category,
       note: finalNote,
-      date: transaction?.date ?? today,
+      date,
     });
   };
 
@@ -108,8 +115,10 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
             placeholderTextColor="#CBD5E1"
             returnKeyType="done"
             caretHidden={false}
+            accessibilityLabel="Amount"
           />
         </View>
+        {!!amountMessage && <Text style={styles.errorText}>{amountMessage}</Text>}
       </View>
 
       {/* Divider */}
@@ -129,6 +138,9 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
           />
         </View>
       </View>
+
+      {/* Date Field */}
+      <DateField label="DATE" value={date} onChange={(d) => d && setDate(d)} maxDate={today} />
 
       {/* Category Field */}
       <View style={styles.fieldSection}>
@@ -279,6 +291,12 @@ const styles = StyleSheet.create({
   },
   amountPlaceholder: {
     color: '#CBD5E1',
+  },
+  errorText: {
+    fontSize: 13,
+    color: COLORS.expense,
+    marginTop: 8,
+    textAlign: 'center',
   },
 
   // Divider

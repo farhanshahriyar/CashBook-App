@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 // NOTE: tw (twrnc) removed from this file — it caused runtime crashes in production APK
 // builds due to on-the-fly parsing of arbitrary-value classes. All styles are now in StyleSheet.
 import {
@@ -13,7 +13,7 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -23,22 +23,38 @@ import { useFinance } from '../../contexts/FinanceContext';
 import { useUser } from '../../contexts/UserContext';
 import { useFont, FONT_OPTIONS, FONT_WEIGHT_MAPS, FontFamily } from '../../contexts/FontContext';
 import { useNotifications } from '../../contexts/NotificationContext';
-import { COLORS } from '../../lib/constants';
-import { formatCurrency, parseLocalDate } from '../../lib/format';
+import { usePlanner } from '../../contexts/PlannerContext';
+import { COLORS, SURFACE } from '../../lib/constants';
+import { formatCurrency, getLocalDateString } from '../../lib/format';
 import { clearAllData } from '../../lib/db/queries';
 import { exportBackup, validateBackup, importBackup, readBackupFile, CashBookBackup } from '../../lib/backup';
+import { buildReportHtml } from '../../lib/report';
+import { cancelAllScheduledNotifications } from '../../lib/notifications';
+import { billStatus, sortBillsByDue, daysBetween, debtSummary } from '../../lib/planner';
+import { roundMoney } from '../../lib/money';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-// tw import removed — was causing crash in APK builds
+
+const HIDE_BALANCE_KEY = '@cashbook/hide_balance';
+type IconName = keyof typeof Ionicons.glyphMap;
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { isBiometricEnabled, setBiometricEnabled, isEnrolled } = useAppLock();
-  const { balance, transactions, monthlyIncome, monthlyExpense, refresh } = useFinance();
+  const { balance, transactions, goals, monthlyIncome, monthlyExpense, refresh } = useFinance();
   const { profile, saveProfile, clearUserData } = useUser();
   const { selectedFont, setSelectedFont } = useFont();
-  const { hasPermission, pushEnabled, setPushEnabled, weeklyEnabled, setWeeklyEnabled } = useNotifications();
+  const {
+    hasPermission,
+    pushEnabled,
+    setPushEnabled,
+    weeklyEnabled,
+    setWeeklyEnabled,
+    resetNotificationState,
+  } = useNotifications();
+  const { bills, debts, budgetStatuses, refreshPlanner, resyncBillReminders } = usePlanner();
   const [exporting, setExporting] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -50,24 +66,41 @@ export default function SettingsScreen() {
   const [importing, setImporting] = useState(false);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<CashBookBackup | null>(null);
+  const [hideBalance, setHideBalance] = useState(false);
+
+  // Remember the "hide balance" choice between visits
+  useEffect(() => {
+    AsyncStorage.getItem(HIDE_BALANCE_KEY).then((v) => setHideBalance(v === 'true')).catch(() => undefined);
+  }, []);
+  const toggleHideBalance = useCallback(() => {
+    setHideBalance((prev) => {
+      AsyncStorage.setItem(HIDE_BALANCE_KEY, String(!prev)).catch(() => undefined);
+      return !prev;
+    });
+  }, []);
 
   const handleClearData = useCallback(async () => {
     setClearing(true);
     try {
-      // 1. Clear SQLite tables (transactions + goals)
+      // 1. Clear SQLite tables (transactions, goals, budgets, bills, lend & borrow)
       await clearAllData();
-      await refresh(); // Sync FinanceContext state to empty DB
+      await Promise.all([refresh(), refreshPlanner()]); // Sync contexts to the empty DB
 
-      // 2. Clear all AsyncStorage keys (profile, onboarding, biometric, font)
+      // 2. BUG FIX: scheduled reminders kept firing after Clear All Data
+      await cancelAllScheduledNotifications().catch(() => undefined);
+      resetNotificationState();
+
+      // 3. Clear all AsyncStorage keys (profile, onboarding, biometric, font)
       await AsyncStorage.clear();
 
-      // 3. Clear all in-memory contextual states
+      // 4. Clear all in-memory contextual states
       clearUserData();
       await setBiometricEnabled(false);
       // Reset font if needed (optional)
       setSelectedFont('Inter');
+      setHideBalance(false);
 
-      // 4. Navigate back to welcome screen
+      // 5. Navigate back to welcome screen
       setShowClearConfirm(false);
       router.replace('/onboarding/welcome');
     } catch (err) {
@@ -75,7 +108,7 @@ export default function SettingsScreen() {
     } finally {
       setClearing(false);
     }
-  }, [router, refresh, clearUserData, setBiometricEnabled, setSelectedFont]);
+  }, [router, refresh, refreshPlanner, resetNotificationState, clearUserData, setBiometricEnabled, setSelectedFont]);
 
   // Edit profile form state
   const [editName, setEditName] = useState('');
@@ -91,19 +124,21 @@ export default function SettingsScreen() {
   }, []);
 
   // ── Notification toggle handlers ──────────────────────────────────────────
+  // The toggles now ask for permission themselves and report the result, so the
+  // hint is based on the fresh answer instead of the (possibly stale) state.
   const handlePushToggle = useCallback(async (value: boolean) => {
-    await setPushEnabled(value);
-    if (value && !hasPermission) {
+    const granted = await setPushEnabled(value);
+    if (value && !granted) {
       showToast('Please enable notifications for CashBook in your device Settings to receive daily reminders.');
     }
-  }, [setPushEnabled, hasPermission, showToast]);
+  }, [setPushEnabled, showToast]);
 
   const handleWeeklyToggle = useCallback(async (value: boolean) => {
-    await setWeeklyEnabled(value);
-    if (value && !hasPermission) {
+    const granted = await setWeeklyEnabled(value);
+    if (value && !granted) {
       showToast('Please enable notifications for CashBook in your device Settings to receive weekly reports.');
     }
-  }, [setWeeklyEnabled, hasPermission, showToast]);
+  }, [setWeeklyEnabled, showToast]);
 
   const openEditProfile = () => {
     setEditName(profile?.fullName || '');
@@ -132,88 +167,40 @@ export default function SettingsScreen() {
 
   // Derived stats
   const totalTransactions = transactions.length;
-  // A fake "saved" number based on income - expense or similar, let's just use balance for now
-  const savedAmount = balance;
+  // BUG FIX: "Saved" showed the balance again (the old code said it was a placeholder).
+  // It now shows what is actually saved toward goals.
+  const savedAmount = useMemo(() => roundMoney(goals.reduce((s, g) => s + g.savedAmount, 0)), [goals]);
+  const netThisMonth = roundMoney(monthlyIncome - monthlyExpense);
+  const monthFlow = monthlyIncome + monthlyExpense;
+  const expenseShare = monthFlow > 0 ? (monthlyExpense / monthFlow) * 100 : 0;
+
+  const today = getLocalDateString();
+  const nextBill = useMemo(() => sortBillsByDue(bills).find((b) => b.isActive), [bills]);
+  const nextBillStatus = nextBill ? billStatus(nextBill, today) : null;
+  const debtTotals = useMemo(() => debtSummary(debts), [debts]);
+  const budgetsAttention = budgetStatuses.filter((b) => b.state !== 'ok').length;
+
+  const masked = (value: string) => (hideBalance ? '••••••' : value);
+  const initials = (profile?.fullName || 'Guest User')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join('');
 
   const handleExportPDF = useCallback(async () => {
     setExporting(true);
     try {
-      const rows = transactions.map(
-        (tx) =>
-          `<tr>
-            <td>${parseLocalDate(tx.date).toLocaleDateString()}</td>
-            <td>${tx.note || tx.category}</td>
-            <td><span class="badge">${tx.category.toLowerCase()}</span></td>
-            <td style="text-align: right;" class="${tx.type === 'income' ? 'amt-income' : 'amt-expense'}">${tx.type === 'income' ? '+' : '-'}৳${tx.amount.toFixed(0)}</td>
-          </tr>`
-      ).join('');
-
-      const html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-            body { font-family: 'Inter', system-ui, sans-serif; padding: 40px; color: #0f172a; background: #fafaf9; }
-            .header-brand { font-size: 24px; font-weight: 700; color: #16a34a; margin-bottom: 4px; }
-            h1 { font-size: 20px; font-weight: 500; margin-top: 0; margin-bottom: 8px; color: #334155; }
-            .date-gen { font-size: 12px; color: #94a3b8; margin-bottom: 40px; }
-            .footer { font-size: 12px; color: #94a3b8; margin-bottom: 40px; text-align: center; } 
-            .summary-cards { display: flex; gap: 16px; margin-bottom: 32px; border-bottom: 1px solid #f1f5f9; padding-bottom: 32px; }
-            .card { flex: 1; background: #ffffff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); text-align: center; }
-            .card-label { font-size: 10px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
-            .card-value { font-size: 24px; font-weight: 700; }
-            .val-balance { color: #16a34a; }
-            .val-income { color: #16a34a; }
-            .val-expense { color: #ef4444; }
-
-            h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
-            table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.02); }
-            th { text-align: left; padding: 12px 16px; font-size: 12px; font-weight: 600; color: #475569; border-bottom: 1px solid #e2e8f0; }
-            td { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid #f1f5f9; color: #334155; }
-            tr:last-child td { border-bottom: none; }
-            
-            .badge { display: inline-block; padding: 4px 8px; border-radius: 6px; background: #f8fafc; font-size: 11px; color: #64748b; border: 1px solid #e2e8f0; }
-            .amt-income { color: #16a34a; font-weight: 600; }
-            .amt-expense { color: #ef4444; font-weight: 600; }
-          </style>
-        </head>
-        <body>
-          <div class="header-brand">CashBook</div>
-          <h1>Financial Report - ${profile?.fullName || 'CashBook User'}</h1>
-          <div class="date-gen">Generated on ${new Date().toLocaleDateString()}</div>
-          
-          <div class="summary-cards">
-            <div class="card">
-              <div class="card-label">Total Balance</div>
-              <div class="card-value val-balance">৳${balance.toFixed(0)}</div>
-            </div>
-            <div class="card">
-              <div class="card-label">Monthly Income</div>
-              <div class="card-value val-income">৳${monthlyIncome.toFixed(0)}</div>
-            </div>
-            <div class="card">
-              <div class="card-label">Monthly Expense</div>
-              <div class="card-value val-expense">৳${monthlyExpense.toFixed(0)}</div>
-            </div>
-          </div>
-
-          <h2>Transaction History</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Title</th>
-                <th>Category</th>
-                <th style="text-align: right;">Amount</th>
-              </tr>
-            </thead>
-            <tbody>${rows || '<tr><td colspan="4" style="text-align: center; padding: 24px;">No transactions</td></tr>'}</tbody>
-          </table>
-          <div class="footer">©copyright 2026 - CashBook App</div>
-        </body>
-        </html>
-      `;
+      // BUG FIX: user text is HTML-escaped and the profile name is no longer stale
+      // (it was missing from this callback's dependency list).
+      const html = buildReportHtml({
+        userName: profile?.fullName || 'CashBook User',
+        balance,
+        monthlyIncome,
+        monthlyExpense,
+        transactions,
+        generatedAt: new Date(),
+      });
 
       if (Platform.OS === 'web') {
         const printWindow = window.open('', '_blank');
@@ -227,14 +214,16 @@ export default function SettingsScreen() {
 
       const { uri } = await Print.printToFileAsync({ html });
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri);
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Share CashBook report' });
+      } else {
+        Alert.alert('Report created', 'Sharing is not available on this device.');
       }
     } catch (err) {
       Alert.alert('Export Failed', 'Could not generate PDF. Please try again.');
     } finally {
       setExporting(false);
     }
-  }, [transactions, balance, monthlyIncome, monthlyExpense]);
+  }, [transactions, balance, monthlyIncome, monthlyExpense, profile]);
 
   // ── Backup Export ─────────────────────────────────────────────────────────
   const handleExportBackup = useCallback(async () => {
@@ -291,36 +280,44 @@ export default function SettingsScreen() {
     setImporting(true);
     try {
       await importBackup(pendingBackup);
-      await refresh();
+      await Promise.all([refresh(), refreshPlanner()]);
 
       // Reload user profile into context
-      if (pendingBackup.data.preferences.userProfile) {
-        await saveProfile(pendingBackup.data.preferences.userProfile);
+      const prefs = pendingBackup.data.preferences;
+      if (prefs.userProfile) {
+        await saveProfile(prefs.userProfile);
       }
+      // BUG FIX: restored preferences were written to storage but not applied until restart
+      if (prefs.biometricEnabled !== isBiometricEnabled) await setBiometricEnabled(!!prefs.biometricEnabled);
+      if (prefs.pushEnabled !== pushEnabled) await setPushEnabled(!!prefs.pushEnabled);
+      if (prefs.weeklyEnabled !== weeklyEnabled) await setWeeklyEnabled(!!prefs.weeklyEnabled);
+      // Restored bills need their reminders scheduled (found during device testing)
+      await resyncBillReminders().catch(() => undefined);
 
       setShowImportConfirm(false);
       setPendingBackup(null);
       showToast('Backup restored successfully! 🎉');
     } catch (err) {
       console.error('Import backup error:', err);
-      Alert.alert('Restore Failed', 'Could not restore backup. Please try again.');
+      Alert.alert('Restore Failed', 'Could not restore backup. Your existing data was not changed.');
     } finally {
       setImporting(false);
     }
-  }, [pendingBackup, refresh, saveProfile, showToast]);
+  }, [pendingBackup, refresh, refreshPlanner, resyncBillReminders, saveProfile, showToast, isBiometricEnabled, setBiometricEnabled, pushEnabled, setPushEnabled, weeklyEnabled, setWeeklyEnabled]);
 
   const renderSectionHeader = (title: string) => (
     <Text style={styles.sectionTitle}>{title}</Text>
   );
 
   const renderRow = (
-    iconName: keyof typeof Ionicons.glyphMap,
+    iconName: IconName,
     iconColor: string,
     iconBgColor: string,
     label: string,
     rightContent: React.ReactNode,
     onPress?: () => void,
-    hideBorder: boolean = false
+    hideBorder: boolean = false,
+    subtitle?: string
   ) => {
     const Component = onPress ? TouchableOpacity : View;
     return (
@@ -328,179 +325,269 @@ export default function SettingsScreen() {
         style={[styles.row, !hideBorder && styles.rowBorder]}
         onPress={onPress}
         activeOpacity={0.7}
+        accessibilityLabel={label}
       >
         <View style={styles.rowLeft}>
           <View style={[styles.iconBox, { backgroundColor: iconBgColor }]}>
             <Ionicons name={iconName} size={18} color={iconColor} />
           </View>
-          <Text style={[styles.rowLabel, label === 'Clear All Data' && { color: COLORS.expense }]}>
-            {label}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowLabel, label === 'Clear All Data' && { color: COLORS.expense }]}>
+              {label}
+            </Text>
+            {!!subtitle && <Text style={styles.rowSub} numberOfLines={1}>{subtitle}</Text>}
+          </View>
         </View>
         <View style={styles.rowRight}>{rightContent}</View>
       </Component>
     );
   };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar style="dark" />
-      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
-        </View>
+  const chevron = <Ionicons name="chevron-forward" size={16} color="#94A3B8" />;
 
-        {/* Profile Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.profileTop}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : 'G'}
-              </Text>
-            </View>
-            <View style={styles.profileInfo}>
-              <Text style={styles.profileName}>{profile?.fullName || 'Guest User'}</Text>
-              <Text style={styles.profileSubtitle}>{profile?.designation || 'No designation'}</Text>
-              <Text style={styles.profileSubtitle2}>{profile?.occupation || 'No occupation'}</Text>
-            </View>
-            <TouchableOpacity style={styles.editBtn} onPress={openEditProfile}>
-              <Ionicons name="pencil" size={16} color={COLORS.textSecondary} />
+  const quickActions: { label: string; icon: IconName; onPress: () => void; busy?: boolean }[] = [
+    { label: 'Edit', icon: 'create-outline', onPress: openEditProfile },
+    { label: exporting ? 'Creating…' : 'Report', icon: 'document-text-outline', onPress: handleExportPDF, busy: exporting },
+    { label: backingUp ? 'Saving…' : 'Backup', icon: 'cloud-upload-outline', onPress: handleExportBackup, busy: backingUp },
+    { label: 'Restore', icon: 'cloud-download-outline', onPress: handlePickImportFile },
+  ];
+
+  return (
+    <View style={styles.container}>
+      <StatusBar style="light" />
+      <ScrollView style={styles.scrollView} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+
+        {/* ── Hero (dark navy card with a green glow, inspired by the reference design) ── */}
+        <View style={[styles.hero, { paddingTop: insets.top + 12 }]}>
+          <View style={[styles.glow, styles.glowA]} />
+          <View style={[styles.glow, styles.glowB]} />
+          <View style={[styles.glow, styles.glowC]} />
+
+          <View style={styles.heroTop}>
+            <Text style={styles.heroTitle}>Profile</Text>
+            <TouchableOpacity style={styles.glassIconBtn} onPress={openEditProfile} accessibilityLabel="Edit profile">
+              <Ionicons name="create-outline" size={18} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
 
-          <View style={styles.divider} />
+          <View style={styles.identity}>
+            <View style={styles.avatarRing}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initials || 'G'}</Text>
+              </View>
+            </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName} numberOfLines={1}>{profile?.fullName || 'Guest User'}</Text>
+              <Text style={styles.profileSubtitle} numberOfLines={1}>{profile?.designation || 'No designation'}</Text>
+            </View>
+          </View>
 
-          <View style={styles.statsRow}>
-            <View style={styles.statColumn}>
-              <Text style={styles.statValue}>{formatCurrency(balance)}</Text>
-              <Text style={styles.statLabel}>Balance</Text>
+          <View style={styles.chipRow}>
+            <View style={styles.glassChip}>
+              <Ionicons name="briefcase-outline" size={13} color={SURFACE.mutedOnDark} />
+              <Text style={styles.glassChipText} numberOfLines={1}>{profile?.occupation || 'No occupation'}</Text>
             </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statColumn}>
-              <Text style={[styles.statValue, { color: COLORS.primary }]}>{formatCurrency(savedAmount)}</Text>
-              <Text style={styles.statLabel}>Saved</Text>
+            <View style={styles.glassChip}>
+              <Ionicons name={isBiometricEnabled ? 'lock-closed-outline' : 'phone-portrait-outline'} size={13} color={SURFACE.mutedOnDark} />
+              <Text style={styles.glassChipText}>{isBiometricEnabled ? 'Locked & offline' : 'Stored on device'}</Text>
             </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statColumn}>
-              <Text style={styles.statValue}>{totalTransactions}</Text>
-              <Text style={styles.statLabel}>Transactions</Text>
+          </View>
+
+          {/* Balance card */}
+          <View style={styles.balanceCard}>
+            <View style={styles.balanceTop}>
+              <Text style={styles.balanceLabel}>Total balance</Text>
+              <TouchableOpacity onPress={toggleHideBalance} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={hideBalance ? 'Show amounts' : 'Hide amounts'}>
+                <Ionicons name={hideBalance ? 'eye-off-outline' : 'eye-outline'} size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>{masked(formatCurrency(balance))}</Text>
+            <View style={styles.statsRow}>
+              <View style={styles.statColumn}>
+                <Text style={styles.statValue} numberOfLines={1}>{masked(formatCurrency(savedAmount))}</Text>
+                <Text style={styles.statLabel}>Saved in goals</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statColumn}>
+                <Text style={styles.statValue}>{totalTransactions}</Text>
+                <Text style={styles.statLabel}>Transactions</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statColumn}>
+                <Text style={[styles.statValue, { color: netThisMonth >= 0 ? '#86EFAC' : '#FCA5A5' }]} numberOfLines={1}>
+                  {masked((netThisMonth >= 0 ? '+' : '-') + formatCurrency(Math.abs(netThisMonth)))}
+                </Text>
+                <Text style={styles.statLabel}>Net this month</Text>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* Notifications */}
-        {renderSectionHeader('NOTIFICATIONS')}
-
-        {/* Permission-denied banner */}
-        {!hasPermission && (
-          <View style={styles.permissionBanner}>
-            <View style={styles.permissionBannerIcon}>
-              <Ionicons name="alert-circle" size={18} color="#D97706" />
-            </View>
-            <Text style={styles.permissionBannerText}>
-              Notifications are disabled. Enable them in your{' '}
-              <Text style={styles.permissionBannerLink}>device Settings → CashBook</Text> to
-              receive reminders.
-            </Text>
+        <View style={styles.body}>
+          {/* Quick actions */}
+          <View style={styles.quickRow}>
+            {quickActions.map((a) => (
+              <TouchableOpacity key={a.icon} style={styles.quickItem} onPress={a.busy ? undefined : a.onPress} activeOpacity={0.75} accessibilityLabel={a.label}>
+                <View style={styles.quickIcon}>
+                  <Ionicons name={a.icon} size={22} color={COLORS.primary} />
+                </View>
+                <Text style={styles.quickLabel}>{a.label}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
-        )}
 
-        <View style={styles.cardGroup}>
-          {renderRow(
-            'notifications-outline', '#8B5CF6', '#F3E8FF',
-            'Daily Reminder',
-            <Switch
-              value={pushEnabled}
-              onValueChange={handlePushToggle}
-              trackColor={{ false: '#E2E8F0', true: COLORS.primary }}
-              thumbColor={pushEnabled ? '#fff' : '#fff'}
-            />,
-            undefined, false
+          {/* Two tiles: this month & upcoming (mirrors the reference's Expenditure / Upcoming Payment cards) */}
+          <View style={styles.tileRow}>
+            <View style={styles.tile}>
+              <Text style={styles.tileTitle}>This Month</Text>
+              <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{masked(formatCurrency(monthlyExpense))}</Text>
+              <Text style={styles.tileSub} numberOfLines={1}>spent · {masked(formatCurrency(monthlyIncome))} in</Text>
+              {monthFlow > 0 ? (
+                <View style={styles.flowBar} accessibilityLabel={`Spent ${Math.round(expenseShare)} percent of this month's money flow`}>
+                  <View style={[styles.flowExpense, { flex: Math.max(expenseShare, 4) }]} />
+                  <View style={[styles.flowIncome, { flex: Math.max(100 - expenseShare, 4) }]} />
+                </View>
+              ) : (
+                <View style={[styles.flowBar, { backgroundColor: '#F1F5F9' }]} />
+              )}
+            </View>
+            <TouchableOpacity style={styles.tile} onPress={() => router.push('/bills')} activeOpacity={0.8} accessibilityLabel="Upcoming bills">
+              <Text style={styles.tileTitle}>Upcoming</Text>
+              {nextBill ? (
+                <>
+                  <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>{masked(formatCurrency(nextBill.amount))}</Text>
+                  <Text style={[styles.tileSub, nextBillStatus === 'overdue' && { color: COLORS.expense, fontWeight: '700' }]} numberOfLines={1}>
+                    {nextBill.title} · {nextBillStatus === 'overdue' ? 'overdue' : nextBillStatus === 'due-today' ? 'today' : `in ${daysBetween(today, nextBill.dueDate)}d`}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.tileValue, { color: COLORS.primary, fontSize: 17 }]}>No dues yet</Text>
+                  <Text style={styles.tileSub}>Tap to add a bill</Text>
+                </>
+              )}
+              <Ionicons name="calendar-outline" size={42} color="#E2E8F0" style={styles.tileArt} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Planning tools (new features) */}
+          {renderSectionHeader('PLANNING')}
+          <View style={styles.cardGroup}>
+            {renderRow('pie-chart-outline', '#7C3AED', '#EDE9FE', 'Budgets', chevron, () => router.push('/budgets'), false,
+              budgetStatuses.length === 0 ? 'Set monthly limits per category' : budgetsAttention > 0 ? `${budgetsAttention} need attention` : `${budgetStatuses.length} on track`)}
+            {renderRow('calendar-outline', '#2563EB', '#DBEAFE', 'Bills & Recurring', chevron, () => router.push('/bills'), false,
+              bills.filter((b) => b.isActive).length ? `${bills.filter((b) => b.isActive).length} active` : 'Rent, tuition, subscriptions')}
+            {renderRow('people-outline', '#D97706', '#FEF3C7', 'Lend & Borrow', chevron, () => router.push('/debts'), true,
+              debtTotals.openCount ? `${formatCurrency(debtTotals.owedToMe)} to receive · ${formatCurrency(debtTotals.iOwe)} to pay` : 'Track money with friends')}
+          </View>
+
+          {/* Notifications */}
+          {renderSectionHeader('NOTIFICATIONS')}
+
+          {/* Permission-denied banner (only once the user has turned a reminder on) */}
+          {!hasPermission && (pushEnabled || weeklyEnabled) && (
+            <View style={styles.permissionBanner}>
+              <View style={styles.permissionBannerIcon}>
+                <Ionicons name="alert-circle" size={18} color="#D97706" />
+              </View>
+              <Text style={styles.permissionBannerText}>
+                Notifications are disabled. Enable them in your{' '}
+                <Text style={styles.permissionBannerLink}>device Settings → CashBook</Text> to
+                receive reminders.
+              </Text>
+            </View>
           )}
-          {renderRow(
-            'stats-chart-outline', COLORS.primary, '#DCFCE7',
-            'Weekly Report',
-            <Switch
-              value={weeklyEnabled}
-              onValueChange={handleWeeklyToggle}
-              trackColor={{ false: '#E2E8F0', true: COLORS.primary }}
-              thumbColor={weeklyEnabled ? '#fff' : '#fff'}
-            />,
-            undefined, true
-          )}
+
+          <View style={styles.cardGroup}>
+            {renderRow(
+              'notifications-outline', '#8B5CF6', '#F3E8FF',
+              'Daily Reminder',
+              <Switch
+                value={pushEnabled}
+                onValueChange={handlePushToggle}
+                trackColor={{ false: '#E2E8F0', true: COLORS.primary }}
+                thumbColor="#fff"
+              />,
+              undefined, false, '8 PM, to log the day\'s spending'
+            )}
+            {renderRow(
+              'stats-chart-outline', COLORS.primary, '#DCFCE7',
+              'Weekly Report',
+              <Switch
+                value={weeklyEnabled}
+                onValueChange={handleWeeklyToggle}
+                trackColor={{ false: '#E2E8F0', true: COLORS.primary }}
+                thumbColor="#fff"
+              />,
+              undefined, true, 'Mondays at 9 AM'
+            )}
+          </View>
+
+          {/* Preferences */}
+          {renderSectionHeader('PREFERENCES')}
+          <View style={styles.cardGroup}>
+            {/* Display only: BDT is the only currency (the old row showed a chevron but did nothing) */}
+            {renderRow('cash-outline', '#F59E0B', '#FEF3C7', 'Currency',
+              <Text style={styles.rightValueText}>৳ BDT</Text>, undefined, false
+            )}
+            {/* The old "Budget Period" row did nothing; it now opens Budgets (monthly) */}
+            {renderRow('calendar-number-outline', '#3B82F6', '#DBEAFE', 'Budget Period',
+              <View style={styles.rightValueBox}>
+                <Text style={styles.rightValueText}>Monthly</Text>
+                {chevron}
+              </View>, () => router.push('/budgets'), true
+            )}
+          </View>
+
+          {/* Security */}
+          {renderSectionHeader('SECURITY')}
+          <View style={styles.cardGroup}>
+            {renderRow('finger-print-outline', '#64748B', '#F1F5F9', 'Biometric Lock',
+              <Switch value={isBiometricEnabled} onValueChange={setBiometricEnabled} trackColor={{ false: '#E2E8F0', true: COLORS.primary }} thumbColor="#fff" disabled={!isEnrolled} />,
+              undefined, false, isEnrolled ? 'Locks again after 1 min in background' : 'Set up fingerprint or face unlock on your phone first'
+            )}
+            {renderRow('shield-checkmark-outline', '#64748B', '#F1F5F9', 'Privacy Policy',
+              chevron, () => setShowPrivacyPolicy(true), true
+            )}
+          </View>
+
+          {/* Data Management */}
+          {renderSectionHeader('DATA MANAGEMENT')}
+          <View style={styles.cardGroup}>
+            {renderRow('cloud-upload-outline', COLORS.primary, '#DCFCE7', 'Export Backup',
+              backingUp
+                ? <Text style={styles.rightValueText}>Exporting…</Text>
+                : chevron,
+              backingUp ? undefined : handleExportBackup, false
+            )}
+            {renderRow('cloud-download-outline', '#3B82F6', '#DBEAFE', 'Import Backup',
+              chevron,
+              handlePickImportFile, false
+            )}
+            {renderRow('document-text-outline', '#8B5CF6', '#F3E8FF', 'Export PDF',
+              exporting
+                ? <Text style={styles.rightValueText}>Generating…</Text>
+                : chevron,
+              exporting ? undefined : handleExportPDF, false
+            )}
+            {renderRow('trash-outline', COLORS.expense, '#FEF2F2', 'Clear All Data',
+              chevron, () => setShowClearConfirm(true), true
+            )}
+          </View>
+
+          {/* About */}
+          {renderSectionHeader('ABOUT')}
+          <View style={styles.cardGroup}>
+            {renderRow('sparkles-outline', '#64748B', '#F1F5F9', 'What\'s New',
+              <View style={styles.rightValueBox}>
+                <Text style={styles.rightValueText}>v0.1.0</Text>
+                {chevron}
+              </View>, () => setShowChangelog(true), true
+            )}
+          </View>
+
+          <Text style={styles.footerText}>CashBook v0.1.0 · Your data stays on this device</Text>
         </View>
-
-        {/* Preferences */}
-        {renderSectionHeader('PREFERENCES')}
-        <View style={styles.cardGroup}>
-          {renderRow('logo-usd', '#F59E0B', '#FEF3C7', 'Currency',
-            <View style={styles.rightValueBox}>
-              <Text style={styles.rightValueText}>৳ BDT</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
-            </View>, undefined, false
-          )}
-          {renderRow('calendar-outline', '#3B82F6', '#DBEAFE', 'Budget Period',
-            <View style={styles.rightValueBox}>
-              <Text style={styles.rightValueText}>Monthly</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
-            </View>, undefined, false
-          )}
-          {/* {renderRow('text-outline', '#EC4899', '#FCE7F3', 'Font',
-            <View style={styles.rightValueBox}>
-              <Text style={styles.rightValueText}>{FONT_OPTIONS.find(f => f.key === selectedFont)?.label || 'Inter'}</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
-            </View>, () => setShowFontPicker(true), true
-          )} */}
-        </View>
-
-        {/* Security */}
-        {renderSectionHeader('SECURITY')}
-        <View style={styles.cardGroup}>
-          {renderRow('lock-closed-outline', '#64748B', '#F1F5F9', 'Biometric Lock',
-            <Switch value={isBiometricEnabled} onValueChange={setBiometricEnabled} trackColor={{ true: COLORS.primary }} disabled={!isEnrolled} />, undefined, false
-          )}
-          {renderRow('shield-checkmark-outline', '#64748B', '#F1F5F9', 'Privacy Policy',
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />, () => setShowPrivacyPolicy(true), true
-          )}
-        </View>
-
-        {/* Data Management */}
-        {renderSectionHeader('DATA MANAGEMENT')}
-        <View style={styles.cardGroup}>
-          {renderRow('cloud-upload-outline', COLORS.primary, '#DCFCE7', 'Export Backup',
-            backingUp
-              ? <Text style={styles.rightValueText}>Exporting…</Text>
-              : <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />,
-            backingUp ? undefined : handleExportBackup, false
-          )}
-          {renderRow('cloud-download-outline', '#3B82F6', '#DBEAFE', 'Import Backup',
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />,
-            handlePickImportFile, false
-          )}
-          {renderRow('download-outline', '#8B5CF6', '#F3E8FF', 'Export PDF',
-            exporting
-              ? <Text style={styles.rightValueText}>Generating…</Text>
-              : <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />,
-            exporting ? undefined : handleExportPDF, false
-          )}
-          {renderRow('trash-outline', COLORS.expense, '#FEF2F2', 'Clear All Data',
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />, () => setShowClearConfirm(true), true
-          )}
-        </View>
-
-        {/* About */}
-        {renderSectionHeader('ABOUT')}
-        <View style={styles.cardGroup}>
-          {renderRow('information-circle-outline', '#64748B', '#F1F5F9', 'Changelog',
-            <Text style={styles.rightValueText}>initial release 0.0.9</Text>, () => setShowChangelog(true), false
-          )}
-          {renderRow('star-outline', '#F59E0B', '#FEF3C7', 'Rate the App',
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />, undefined, true
-          )}
-        </View>
-
-        <Text style={styles.footerText}>Initial Release Version 0.0.9</Text>
-
       </ScrollView>
 
       {/* What's New Modal */}
@@ -514,24 +601,40 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.modalTitleBox}>
                 <Text style={styles.modalTitle}>What's New</Text>
-                <Text style={styles.modalSubtitle}>CashBook v0.0.9 Features</Text>
+                <Text style={styles.modalSubtitle}>CashBook v0.1.0</Text>
               </View>
             </View>
 
             <View style={styles.modalFeatures}>
               <View style={styles.featureItem}>
-                <Ionicons name="shield-checkmark-outline" size={24} color={COLORS.primary} style={styles.featureIcon} />
+                <Ionicons name="pie-chart-outline" size={24} color={'#7C3AED'} style={styles.featureIcon} />
                 <View style={styles.featureTextContainer}>
-                  <Text style={styles.featureTitle}>Biometric Lock</Text>
-                  <Text style={styles.featureDesc}>Your financial data is protected by native FaceID and TouchID hardware.</Text>
+                  <Text style={styles.featureTitle}>Budgets</Text>
+                  <Text style={styles.featureDesc}>Monthly limits per category, with alerts at 80% and when you go over.</Text>
                 </View>
               </View>
 
               <View style={styles.featureItem}>
-                <Ionicons name="disc-outline" size={24} color={'#8B5CF6'} style={styles.featureIcon} />
+                <Ionicons name="calendar-outline" size={24} color={'#2563EB'} style={styles.featureIcon} />
                 <View style={styles.featureTextContainer}>
-                  <Text style={styles.featureTitle}>Active Goals</Text>
-                  <Text style={styles.featureDesc}>Visually map your savings targets with dynamic progress bars and emojis.</Text>
+                  <Text style={styles.featureTitle}>Bills & Recurring Payments</Text>
+                  <Text style={styles.featureDesc}>Reminders before rent, tuition or subscriptions are due; one tap logs the payment.</Text>
+                </View>
+              </View>
+
+              <View style={styles.featureItem}>
+                <Ionicons name="people-outline" size={24} color={'#D97706'} style={styles.featureIcon} />
+                <View style={styles.featureTextContainer}>
+                  <Text style={styles.featureTitle}>Lend & Borrow</Text>
+                  <Text style={styles.featureDesc}>Track money with friends and colleagues, including partial repayments.</Text>
+                </View>
+              </View>
+
+              <View style={styles.featureItem}>
+                <Ionicons name="shield-checkmark-outline" size={24} color={COLORS.primary} style={styles.featureIcon} />
+                <View style={styles.featureTextContainer}>
+                  <Text style={styles.featureTitle}>Biometric Lock</Text>
+                  <Text style={styles.featureDesc}>Now locks again when you return after a minute away.</Text>
                 </View>
               </View>
 
@@ -539,7 +642,7 @@ export default function SettingsScreen() {
                 <Ionicons name="document-text-outline" size={24} color={'#F59E0B'} style={styles.featureIcon} />
                 <View style={styles.featureTextContainer}>
                   <Text style={styles.featureTitle}>PDF Export</Text>
-                  <Text style={styles.featureDesc}>Generate and share beautiful financial HTML reports natively via iOS/Android.</Text>
+                  <Text style={styles.featureDesc}>Reports now work offline and keep decimal amounts.</Text>
                 </View>
               </View>
               {/* 
@@ -580,7 +683,7 @@ export default function SettingsScreen() {
             <ScrollView style={{ maxHeight: 400, marginBottom: 24 }} showsVerticalScrollIndicator={false}>
               <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 22, marginBottom: 12 }}>
                 <Text style={{ fontWeight: 'bold' }}>1. Data Storage: </Text>
-                All your financial data, including transactions and goals, are securely stored locally on your device using SQLite. We do not transmit or store your financial data on external servers.
+                All your financial data, including transactions, goals, budgets, bills and lend & borrow records, is stored locally on your device using SQLite. We do not transmit or store your financial data on external servers.
               </Text>
               <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 22, marginBottom: 12 }}>
                 <Text style={{ fontWeight: 'bold' }}>2. Biometric Authentication: </Text>
@@ -588,7 +691,7 @@ export default function SettingsScreen() {
               </Text>
               <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 22, marginBottom: 12 }}>
                 <Text style={{ fontWeight: 'bold' }}>3. Export features: </Text>
-                When you choose to export your data as a PDF, the file is generated locally. You have full control over where to share or save the generated file.
+                When you export a PDF report or a backup file, it is generated locally. You have full control over where to share or save it.
               </Text>
               <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 22 }}>
                 <Text style={{ fontWeight: 'bold' }}>4. Analytics: </Text>
@@ -608,7 +711,7 @@ export default function SettingsScreen() {
         <View style={StyleSheet.absoluteFill}>
           <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowEditProfile(false)} />
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior="padding" // BUG FIX: on Android (edge-to-edge) the keyboard covered the Save button
             style={styles.modalContent}
           >
             <View style={styles.modalHeader}>
@@ -730,7 +833,7 @@ export default function SettingsScreen() {
               </View>
               <Text style={styles.bsTitle}>Delete All Data?</Text>
               <Text style={styles.bsDescription}>
-                This will permanently erase all your transactions, goals, profile, and preferences. This action cannot be undone.
+                This will permanently erase all your transactions, goals, budgets, bills, lend & borrow records, profile and preferences. Scheduled reminders are cancelled. This action cannot be undone.
               </Text>
             </View>
 
@@ -742,7 +845,7 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.bsSummaryRow}>
                 <Ionicons name="flag-outline" size={18} color={COLORS.expense} />
-                <Text style={styles.bsSummaryText}>All saving goals</Text>
+                <Text style={styles.bsSummaryText}>All goals, budgets, bills and lend & borrow records</Text>
               </View>
               <View style={[styles.bsSummaryRow, { marginBottom: 0 }]}>
                 <Ionicons name="person-outline" size={18} color={COLORS.expense} />
@@ -807,6 +910,14 @@ export default function SettingsScreen() {
                   {pendingBackup.data.goals.length} saving goal{pendingBackup.data.goals.length !== 1 ? 's' : ''}
                 </Text>
               </View>
+              {((pendingBackup.data.bills?.length ?? 0) + (pendingBackup.data.budgets?.length ?? 0) + (pendingBackup.data.debts?.length ?? 0)) > 0 && (
+                <View style={styles.bsSummaryRow}>
+                  <Ionicons name="calendar-outline" size={18} color="#3B82F6" />
+                  <Text style={styles.bsSummaryText}>
+                    {pendingBackup.data.budgets?.length ?? 0} budgets, {pendingBackup.data.bills?.length ?? 0} bills, {pendingBackup.data.debts?.length ?? 0} lend & borrow records
+                  </Text>
+                </View>
+              )}
               <View style={[styles.bsSummaryRow, { marginBottom: 0 }]}>
                 <Ionicons name="person-outline" size={18} color="#3B82F6" />
                 <Text style={styles.bsSummaryText}>
@@ -855,9 +966,10 @@ export default function SettingsScreen() {
           </Text>
         </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {
@@ -866,101 +978,184 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+
+  // ── Hero ──
+  hero: {
+    backgroundColor: SURFACE.navy,
     paddingHorizontal: 20,
+    paddingBottom: 24,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
   },
-  header: {
-    paddingTop: 8,
-    paddingBottom: 16,
+  glow: { position: 'absolute', borderRadius: 999 },
+  glowA: { width: 260, height: 260, top: -90, right: -80, backgroundColor: 'rgba(22,163,74,0.30)' },
+  glowB: { width: 180, height: 180, top: -30, right: -20, backgroundColor: 'rgba(74,222,128,0.18)' },
+  glowC: { width: 220, height: 220, bottom: -140, left: -70, backgroundColor: 'rgba(22,163,74,0.16)' },
+  heroTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
   },
-  title: {
+  heroTitle: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: '#FFFFFF',
   },
-  profileCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-    marginBottom: 8,
+  glassIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: SURFACE.glass,
+    borderWidth: 1,
+    borderColor: SURFACE.glassBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  profileTop: {
+  identity: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+  avatarRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: 'rgba(74,222,128,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
     color: COLORS.white,
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: 'bold',
   },
   profileInfo: {
     flex: 1,
-    marginLeft: 16,
+    marginLeft: 14,
   },
   profileName: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: 'bold',
-    color: COLORS.text,
-    marginBottom: 4,
+    color: '#FFFFFF',
+    marginBottom: 3,
   },
   profileSubtitle: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginBottom: 2,
+    fontSize: 13.5,
+    color: SURFACE.mutedOnDark,
   },
-  profileSubtitle2: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 14,
   },
-  editBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-    justifyContent: 'center',
+  glassChip: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: SURFACE.glass,
+    borderWidth: 1,
+    borderColor: SURFACE.glassBorder,
   },
-  divider: {
-    height: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: 16,
+  glassChipText: { fontSize: 12.5, fontWeight: '600', color: '#E2E8F0', flexShrink: 1 },
+  balanceCard: {
+    marginTop: 18,
+    borderRadius: 22,
+    padding: 18,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: SURFACE.glassBorder,
   },
+  balanceTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  balanceLabel: { fontSize: 13.5, color: SURFACE.mutedOnDark, fontWeight: '500' },
+  balanceValue: { fontSize: 32, fontWeight: '800', color: '#FFFFFF', marginTop: 6, marginBottom: 16, letterSpacing: -0.5 },
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.10)',
   },
   statColumn: {
     flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 4,
   },
   statValue: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: 'bold',
-    color: COLORS.text,
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   statLabel: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
+    fontSize: 11.5,
+    color: SURFACE.mutedOnDark,
   },
   statDivider: {
     width: 1,
-    height: 30,
-    backgroundColor: COLORS.border,
+    height: 28,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
+
+  // ── Body ──
+  body: { paddingHorizontal: 20, paddingTop: 18 },
+  quickRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  quickItem: { flex: 1, alignItems: 'center' },
+  quickIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 18,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  quickLabel: { fontSize: 12.5, fontWeight: '600', color: '#334155' },
+  tileRow: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  tile: {
+    flex: 1,
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 16,
+    minHeight: 128,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    overflow: 'hidden',
+  },
+  tileTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  tileValue: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginTop: 10 },
+  tileSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3 },
+  tileArt: { position: 'absolute', right: 10, bottom: 8 },
+  flowBar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', marginTop: 14, gap: 3 },
+  flowExpense: { backgroundColor: '#F87171', borderRadius: 4 },
+  flowIncome: { backgroundColor: '#4ADE80', borderRadius: 4 },
   sectionTitle: {
     fontSize: 12,
     fontWeight: 'bold',
@@ -974,38 +1169,43 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderRadius: 20,
     paddingHorizontal: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 16,
+    paddingVertical: 14,
+    minHeight: 60,
   },
   rowBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#F1F5F9',
   },
   rowLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    marginRight: 8,
   },
   iconBox: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   rowLabel: {
     fontSize: 15,
-    fontWeight: '500',
+    fontWeight: '600',
     color: COLORS.text,
+  },
+  rowSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   rowRight: {
     flexDirection: 'row',
@@ -1016,16 +1216,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   rightValueText: {
-    fontSize: 15,
+    fontSize: 14,
     color: COLORS.textSecondary,
     marginRight: 4,
   },
   footerText: {
     textAlign: 'center',
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 32,
-    marginBottom: 40,
+    fontSize: 12.5,
+    color: '#94A3B8',
+    marginTop: 28,
+    marginBottom: 32,
   },
   permissionBanner: {
     flexDirection: 'row',

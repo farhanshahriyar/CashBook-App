@@ -14,11 +14,15 @@ import {
   getTotalBalance,
   getMonthlyTotals,
 } from '../lib/db/queries';
-import { getMonthKey } from '../lib/format';
+import { getMonthKey, getMonthRange } from '../lib/format';
 import {
   sendGoalMilestoneNotification,
   sendBudgetAlertNotification,
+  sendCategoryBudgetNotification,
 } from '../lib/notifications';
+import { getBudgetLimit, getCategorySpent } from '../lib/db/planner';
+import { budgetCrossing } from '../lib/planner';
+import { getDatabase } from '../lib/db/sqlite';
 
 interface FinanceState {
   transactions: Transaction[];
@@ -80,16 +84,37 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const addTransaction = useCallback(
     async (tx: Omit<Transaction, 'id'>) => {
+      const monthKey = getMonthKey();
+      const inThisMonth = tx.date.startsWith(monthKey);
+      const { start, end } = getMonthRange(monthKey);
+
+      // Category spend before this expense, to detect crossing a budget threshold
+      let limit: number | null = null;
+      let spentBefore = 0;
+      if (tx.type === 'expense' && inThisMonth) {
+        try {
+          limit = await getBudgetLimit(tx.category);
+          if (limit !== null) spentBefore = await getCategorySpent(tx.category, start, end);
+        } catch (_) {
+          limit = null;
+        }
+      }
+
       await insertTransaction(tx);
       await refresh();
 
-      // ── Budget alert: fire when monthly expenses exceed 80% of income ───
       if (tx.type === 'expense') {
         try {
-          const monthTotals = await getMonthlyTotals(getMonthKey());
+          // ── Budget alert: fire when monthly expenses exceed 80% of income ───
+          const monthTotals = await getMonthlyTotals(monthKey);
           if (monthTotals.income > 0) {
             const ratio = (monthTotals.expense / monthTotals.income) * 100;
             await sendBudgetAlertNotification(ratio);
+          }
+          // ── Category budget alert: 80% / 100% of the category's limit ───
+          if (limit !== null) {
+            const level = budgetCrossing(limit, spentBefore, spentBefore + tx.amount);
+            if (level) await sendCategoryBudgetNotification(tx.category, level);
           }
         } catch (_) {
           // Notification errors must never crash finance operations
@@ -157,7 +182,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         // However, since refresh() already called getAllGoals() internally and
         // updated state, we just need the NEW savedAmount. The cheapest way is
         // a targeted single-row query instead of fetching all goals again.
-        const db = await (await import('../lib/db/sqlite')).getDatabase();
+        const db = await getDatabase();
         const goalAfter = await db.getFirstAsync<{ savedAmount: number }>(
           'SELECT savedAmount FROM goals WHERE id = ?',
           [id]

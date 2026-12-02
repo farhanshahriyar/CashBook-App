@@ -7,8 +7,16 @@ import { AppLockProvider, useAppLock } from '../contexts/AppLockContext';
 import { UserProvider } from '../contexts/UserContext';
 import { FontProvider, useFont, FONT_WEIGHT_MAPS } from '../contexts/FontContext';
 import { NotificationProvider } from '../contexts/NotificationContext';
+import { PlannerProvider } from '../contexts/PlannerContext';
 import { LockScreen } from '../components/ui/LockScreen';
 import { COLORS } from '../lib/constants';
+import { ScreenErrorFallback } from '../components/ui/ScreenErrorFallback';
+import type { ErrorBoundaryProps } from 'expo-router';
+
+// Expo Router renders this instead of closing the app when a screen throws.
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <ScreenErrorFallback {...props} />;
+}
 
 // Inter
 import {
@@ -151,6 +159,9 @@ function AppContent() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'slide_from_right' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="budgets" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="bills" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="debts" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="+not-found" />
       </Stack>
       {showLock && (
@@ -233,7 +244,9 @@ export default function RootLayout() {
           <FontProvider>
             <UserProvider>
               <FinanceProvider>
-                <AppContent />
+                <PlannerProvider>
+                  <AppContent />
+                </PlannerProvider>
               </FinanceProvider>
             </UserProvider>
           </FontProvider>

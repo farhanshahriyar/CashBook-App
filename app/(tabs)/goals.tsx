@@ -61,25 +61,35 @@ export default function GoalsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => removeGoal(goal.id),
+          onPress: () => removeGoal(goal.id).catch(() => Alert.alert('Error', 'Could not delete the goal. Please try again.')),
         },
       ]
     );
   };
 
-  const handleGoalSubmit = (data: { title: string; targetAmount: number; savedAmount: number; emoji: string; color: string }) => {
-    if (mode === ModalMode.EDIT && selectedGoal) {
-      editGoal({ ...data, id: selectedGoal.id });
-    } else {
-      addGoal(data);
+  // BUG FIX: database calls were not awaited, so failures were silent.
+  const handleGoalSubmit = async (data: { title: string; targetAmount: number; savedAmount: number; emoji: string; color: string }) => {
+    try {
+      if (mode === ModalMode.EDIT && selectedGoal) {
+        await editGoal({ ...data, id: selectedGoal.id });
+      } else {
+        await addGoal(data);
+      }
+      closeModal();
+    } catch (err) {
+      console.error('Save goal failed:', err);
+      Alert.alert('Not saved', 'Could not save the goal. Please try again.');
     }
-    closeModal();
   };
 
-  const handleContributeSubmit = (amount: number) => {
-    if (selectedGoal) {
-      contributeGoal(selectedGoal.id, amount);
+  const handleContributeSubmit = async (amount: number) => {
+    if (!selectedGoal) return;
+    try {
+      await contributeGoal(selectedGoal.id, amount);
       closeModal();
+    } catch (err) {
+      console.error('Contribution failed:', err);
+      Alert.alert('Not saved', 'Could not add the contribution. Please try again.');
     }
   };
 
@@ -104,7 +114,7 @@ export default function GoalsScreen() {
             <Ionicons name="add" size={24} color="#16A34A" />
           </TouchableOpacity>
         </View>
-        <Text style={tw`text-slate-500 text-sm mt-1`}>{goals.length} active goals</Text>
+        <Text style={tw`text-slate-500 text-sm mt-1`}>{goals.length} active {goals.length === 1 ? 'goal' : 'goals'}</Text>
       </View>
 
       {goals.length === 0 ? (

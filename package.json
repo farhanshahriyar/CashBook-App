@@ -6,7 +6,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tests && node --test .test-build/tests/"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

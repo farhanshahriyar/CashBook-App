@@ -5,15 +5,16 @@ import {
   Goal,
   getAllTransactions,
   getAllGoals,
-  bulkInsertTransactions,
-  bulkInsertGoals,
-  clearAllData,
+  replaceAllData,
 } from './db/queries';
+import { getAllBudgets, getAllBills, getAllDebts } from './db/planner';
+import { isValidDateString, type Bill, type Budget, type Debt } from './planner';
 import type { UserProfile } from '../contexts/UserContext';
 
 // ─── Schema ─────────────────────────────────────────────────────────────────
 
-const BACKUP_VERSION = 1;
+// v1: transactions + goals. v2 adds budgets, bills and debts (v1 files still import).
+const BACKUP_VERSION = 2;
 
 export interface BackupPreferences {
   userProfile: UserProfile | null;
@@ -30,6 +31,9 @@ export interface CashBookBackup {
   data: {
     transactions: Transaction[];
     goals: Goal[];
+    budgets?: Budget[];
+    bills?: Bill[];
+    debts?: Debt[];
     preferences: BackupPreferences;
   };
 }
@@ -53,9 +57,12 @@ const AS_KEYS = {
  */
 export async function exportBackup(): Promise<string> {
   // 1. Read SQLite tables
-  const [transactions, goals] = await Promise.all([
+  const [transactions, goals, budgets, bills, debts] = await Promise.all([
     getAllTransactions(),
     getAllGoals(),
+    getAllBudgets(),
+    getAllBills(),
+    getAllDebts(),
   ]);
 
   // 2. Read AsyncStorage preferences
@@ -85,6 +92,9 @@ export async function exportBackup(): Promise<string> {
     data: {
       transactions,
       goals,
+      budgets,
+      bills,
+      debts,
       preferences,
     },
   };
@@ -111,6 +121,17 @@ export async function readBackupFile(fileUri: string): Promise<unknown> {
 }
 
 // ─── Validation ─────────────────────────────────────────────────────────────
+
+function isPositiveNumber(n: unknown): n is number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0;
+}
+
+function validateOptionalList(list: unknown, label: string, isValid: (item: any) => boolean): void {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.some((item) => !item || typeof item !== 'object' || !isValid(item))) {
+    throw new Error(`One or more ${label} in the backup file are invalid.`);
+  }
+}
 
 /**
  * Validates raw parsed JSON against the CashBookBackup schema.
@@ -150,15 +171,15 @@ export function validateBackup(json: unknown): CashBookBackup {
     throw new Error('Missing or invalid transactions data.');
   }
   for (const tx of data.transactions) {
+    const t = tx as Transaction;
     if (
       typeof tx !== 'object' ||
       !tx ||
-      typeof (tx as Transaction).id !== 'string' ||
-      typeof (tx as Transaction).type !== 'string' ||
-      !['income', 'expense'].includes((tx as Transaction).type) ||
-      typeof (tx as Transaction).amount !== 'number' ||
-      typeof (tx as Transaction).category !== 'string' ||
-      typeof (tx as Transaction).date !== 'string'
+      typeof t.id !== 'string' ||
+      !['income', 'expense'].includes(t.type) ||
+      !isPositiveNumber(t.amount) ||
+      typeof t.category !== 'string' ||
+      !isValidDateString(t.date)
     ) {
       throw new Error(
         'One or more transactions in the backup file are invalid.'
@@ -171,17 +192,34 @@ export function validateBackup(json: unknown): CashBookBackup {
     throw new Error('Missing or invalid goals data.');
   }
   for (const g of data.goals) {
+    const goal = g as Goal;
     if (
       typeof g !== 'object' ||
       !g ||
-      typeof (g as Goal).id !== 'string' ||
-      typeof (g as Goal).title !== 'string' ||
-      typeof (g as Goal).targetAmount !== 'number' ||
-      typeof (g as Goal).savedAmount !== 'number'
+      typeof goal.id !== 'string' ||
+      typeof goal.title !== 'string' ||
+      !isPositiveNumber(goal.targetAmount) ||
+      typeof goal.savedAmount !== 'number' ||
+      !Number.isFinite(goal.savedAmount) ||
+      goal.savedAmount < 0
     ) {
       throw new Error('One or more goals in the backup file are invalid.');
     }
   }
+
+  // Optional v2 sections (absent in v1 backups)
+  validateOptionalList(data.budgets, 'budgets', (b: any) =>
+    typeof b.category === 'string' && isPositiveNumber(b.monthlyLimit));
+  validateOptionalList(data.bills, 'bills', (b: any) =>
+    typeof b.id === 'string' && typeof b.title === 'string' && isPositiveNumber(b.amount) &&
+    typeof b.category === 'string' && isValidDateString(b.dueDate) &&
+    Number.isInteger(b.anchorDay) && b.anchorDay >= 1 && b.anchorDay <= 31 &&
+    ['once', 'weekly', 'monthly', 'yearly'].includes(b.frequency));
+  validateOptionalList(data.debts, 'lend & borrow records', (d: any) =>
+    typeof d.id === 'string' && typeof d.person === 'string' &&
+    ['lent', 'borrowed'].includes(d.direction) && isPositiveNumber(d.amount) &&
+    typeof d.settledAmount === 'number' && d.settledAmount >= 0 && d.settledAmount <= d.amount &&
+    isValidDateString(d.date) && (d.dueDate == null || isValidDateString(d.dueDate)));
 
   // Preferences
   if (!data.preferences || typeof data.preferences !== 'object') {
@@ -199,12 +237,14 @@ export function validateBackup(json: unknown): CashBookBackup {
 export async function importBackup(backup: CashBookBackup): Promise<void> {
   const { transactions, goals, preferences } = backup.data;
 
-  // 1. Clear existing SQLite data
-  await clearAllData();
-
-  // 2. Bulk-insert backed-up rows
-  await bulkInsertTransactions(transactions);
-  await bulkInsertGoals(goals);
+  // 1-2. Replace all SQLite rows in a single transaction (all-or-nothing)
+  await replaceAllData({
+    transactions,
+    goals,
+    budgets: backup.data.budgets ?? [],
+    bills: backup.data.bills ?? [],
+    debts: backup.data.debts ?? [],
+  });
 
   // 3. Restore AsyncStorage preferences
   const writes: [string, string][] = [];

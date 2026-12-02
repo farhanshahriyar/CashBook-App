@@ -34,6 +34,10 @@ if (!IS_EXPO_GO && Platform.OS !== 'web') {
 const DAILY_NOTIF_ID_KEY  = '@cashbook/daily_reminder_id';
 const WEEKLY_NOTIF_ID_KEY = '@cashbook/weekly_report_id';
 const BUDGET_ALERT_LAST_KEY = '@cashbook/budget_alert_last_sent';
+const DAILY_REMINDER_IDENTIFIER = 'cashbook-daily-reminder';
+const WEEKLY_REPORT_IDENTIFIER = 'cashbook-weekly-report';
+const DAILY_TITLE = '📒 CashBook Reminder';
+const WEEKLY_TITLE = '📊 Weekly Financial Summary';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 /** 24-hour cooldown between budget alert notifications (in ms) */
@@ -73,9 +77,13 @@ export async function scheduleDailyReminder(hour = 20, minute = 0): Promise<void
   if (!N) return;
   await cancelDailyReminder();
 
+  // BUG FIX (found on device): the toggle and the "app became active" listener
+  // could both schedule at once, creating two identical 8 PM reminders. A fixed
+  // identifier makes scheduling replace the existing reminder instead.
   const id = await N.scheduleNotificationAsync({
+    identifier: DAILY_REMINDER_IDENTIFIER,
     content: {
-      title: '📒 CashBook Reminder',
+      title: DAILY_TITLE,
       body: "Don't forget to log today's transactions! 💰",
       sound: true,
     },
@@ -99,6 +107,26 @@ export async function cancelDailyReminder(): Promise<void> {
     await N.cancelScheduledNotificationAsync(id);
     await AsyncStorage.removeItem(DAILY_NOTIF_ID_KEY);
   }
+  await cancelOrphans(DAILY_TITLE);
+}
+
+/**
+ * Older versions could schedule a reminder twice and only remembered one id,
+ * leaving an orphan that fired a duplicate notification forever. Cancel any
+ * scheduled notification with the reminder's title.
+ */
+async function cancelOrphans(title: string): Promise<void> {
+  if (!N) return;
+  try {
+    const scheduled = await N.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      scheduled
+        .filter((n) => n.content.title === title)
+        .map((n) => N!.cancelScheduledNotificationAsync(n.identifier))
+    );
+  } catch {
+    // Best-effort cleanup only
+  }
 }
 
 // ─── Weekly Report ────────────────────────────────────────────────────────────
@@ -115,8 +143,9 @@ export async function scheduleWeeklyReport(weekday = 1, hour = 9, minute = 0): P
   await cancelWeeklyReport();
 
   const id = await N.scheduleNotificationAsync({
+    identifier: WEEKLY_REPORT_IDENTIFIER, // fixed id: re-scheduling replaces, never duplicates
     content: {
-      title: '📊 Weekly Financial Summary',
+      title: WEEKLY_TITLE,
       body: 'Your weekly financial summary is ready! Tap to review your spending. 📈',
       sound: true,
     },
@@ -141,6 +170,7 @@ export async function cancelWeeklyReport(): Promise<void> {
     await N.cancelScheduledNotificationAsync(id);
     await AsyncStorage.removeItem(WEEKLY_NOTIF_ID_KEY);
   }
+  await cancelOrphans(WEEKLY_TITLE);
 }
 
 // ─── Instant Notifications ───────────────────────────────────────────────────
@@ -200,4 +230,78 @@ export async function sendBudgetAlertNotification(percent: number): Promise<void
 
   // Stamp the current time so the next crossing within 24h is suppressed
   await AsyncStorage.setItem(BUDGET_ALERT_LAST_KEY, String(Date.now()));
+}
+
+// ─── Category budget alerts ─────────────────────────────────────────────────
+/**
+ * Fires once when an expense pushes a category past 80% or 100% of its
+ * monthly budget. Does nothing without permission (never prompts).
+ */
+export async function sendCategoryBudgetNotification(
+  category: string,
+  level: 80 | 100,
+): Promise<void> {
+  if (!N || !(await hasNotificationPermission())) return;
+  await N.scheduleNotificationAsync({
+    content: {
+      title: level === 100 ? '🚨 Budget exceeded' : '⚠️ Budget almost used',
+      body:
+        level === 100
+          ? `You have gone over your ${category} budget for this month.`
+          : `You have used 80% of your ${category} budget for this month.`,
+      sound: true,
+    },
+    trigger: null,
+  });
+}
+
+// ─── Bill reminders ─────────────────────────────────────────────────────────
+const billNotificationId = (billId: string) => `bill-${billId}`;
+
+/**
+ * Schedules a reminder at 9 AM the day before a bill is due
+ * (or 9 AM on the due date if the day before has passed).
+ * Replaces any reminder already scheduled for that bill.
+ */
+export async function scheduleBillReminder(bill: {
+  id: string;
+  title: string;
+  amount: number;
+  dueDate: string;
+}): Promise<void> {
+  if (!N) return;
+  await cancelBillReminder(bill.id);
+  if (!(await hasNotificationPermission())) return;
+
+  const [y, m, d] = bill.dueDate.split('-').map(Number);
+  const now = Date.now();
+  let when = new Date(y, m - 1, d - 1, 9, 0, 0);
+  if (when.getTime() <= now) when = new Date(y, m - 1, d, 9, 0, 0);
+  if (when.getTime() <= now) return; // due date already passed
+
+  await N.scheduleNotificationAsync({
+    identifier: billNotificationId(bill.id),
+    content: {
+      title: '🧾 Bill reminder',
+      body: `${bill.title} (৳${bill.amount}) is due ${when.getDate() === d ? 'today' : 'tomorrow'}.`,
+      sound: true,
+    },
+    trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when },
+  });
+}
+
+export async function cancelBillReminder(billId: string): Promise<void> {
+  if (!N) return;
+  try {
+    await N.cancelScheduledNotificationAsync(billNotificationId(billId));
+  } catch {
+    // Nothing scheduled for this bill
+  }
+}
+
+/** Cancels every scheduled CashBook notification (used by Clear All Data). */
+export async function cancelAllScheduledNotifications(): Promise<void> {
+  if (!N) return;
+  await N.cancelAllScheduledNotificationsAsync();
+  await AsyncStorage.multiRemove([DAILY_NOTIF_ID_KEY, WEEKLY_NOTIF_ID_KEY]);
 }

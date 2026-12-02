@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2020",
+    "lib": ["es2020", "dom"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "rootDir": "..",
+    "outDir": "../.test-build"
+  },
+  "include": ["./**/*.ts", "../lib/money.ts", "../lib/planner.ts", "../lib/format.ts", "../lib/report.ts", "../lib/backup.ts"]
+}
