@@ -1,6 +1,7 @@
 import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../lib/constants';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../components/ui/Typography';
+import { COLORS, themed } from '../lib/constants';
 
 export default function NotFoundScreen() {
   return (
@@ -16,7 +17,7 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -37,4 +38,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
   },
-});
+}));

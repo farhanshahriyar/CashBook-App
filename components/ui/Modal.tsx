@@ -3,14 +3,14 @@ import {
   Modal as RNModal,
   View,
   StyleSheet,
-  Text,
   TouchableOpacity,
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import { Text } from './Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
 
 interface AppModalProps {
   visible: boolean;
@@ -63,7 +63,7 @@ export function AppModal({ visible, onClose, title, children }: AppModalProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#D1D5DB',
+    backgroundColor: COLORS.track,
   },
   header: {
     flexDirection: 'row',
@@ -105,11 +105,11 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.soft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: {
     flex: 1,
   },
-});
+}));

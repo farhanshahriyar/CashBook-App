@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Switch } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, Alert, Switch } from 'react-native';
+import { Text } from '../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +9,7 @@ import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { AppModal } from '../components/ui/Modal';
 import { DateField } from '../components/ui/DateField';
 import { TextField, PrimaryButton, ProgressBar, SegmentedToggle, EmptyState } from '../components/ui/FormBits';
-import { COLORS } from '../lib/constants';
+import { COLORS, themed, badge, currentScheme, statusBarStyle } from '../lib/constants';
 import { formatCurrency, formatDate, getLocalDateString } from '../lib/format';
 import { amountError, parseAmount } from '../lib/money';
 import {
@@ -20,14 +21,16 @@ import {
   type Debt,
   type DebtDirection,
 } from '../lib/planner';
+import { useTheme } from '../contexts/ThemeContext';
 
-const LENT = { fg: '#16A34A', bg: '#DCFCE7' };
-const BORROWED = { fg: '#DC2626', bg: '#FEE2E2' };
+const LENT = themed(() => badge(COLORS.income, '#DCFCE7', currentScheme()));
+const BORROWED = themed(() => badge(COLORS.expense, '#FEE2E2', currentScheme()));
 
 type Mode = { kind: 'new' } | { kind: 'edit'; debt: Debt } | { kind: 'repay'; debt: Debt } | null;
 
 export default function DebtsScreen() {
   const { debts, addDebt, editDebt, removeDebt, recordRepayment } = usePlanner();
+  const { accent } = useTheme();
   const [tab, setTab] = useState<'open' | 'settled'>('open');
   const [mode, setMode] = useState<Mode>(null);
 
@@ -53,20 +56,20 @@ export default function DebtsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <ScreenHeader title="Lend & Borrow" subtitle="Money between you and others" onAdd={() => setMode({ kind: 'new' })} addLabel="Add record" />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Summary tiles */}
         <View style={styles.summaryRow}>
-          <View style={[styles.tile, { backgroundColor: '#F0FDF4' }]}>
+          <View style={[styles.tile, { backgroundColor: COLORS.incomeLight }]}>
             <View style={styles.tileHead}>
               <Ionicons name="arrow-down-circle-outline" size={18} color={LENT.fg} />
               <Text style={styles.tileLabel}>You'll receive</Text>
             </View>
             <Text style={[styles.tileValue, { color: LENT.fg }]}>{formatCurrency(summary.owedToMe)}</Text>
           </View>
-          <View style={[styles.tile, { backgroundColor: '#FEF2F2' }]}>
+          <View style={[styles.tile, { backgroundColor: COLORS.expenseLight }]}>
             <View style={styles.tileHead}>
               <Ionicons name="arrow-up-circle-outline" size={18} color={BORROWED.fg} />
               <Text style={styles.tileLabel}>You owe</Text>
@@ -131,7 +134,7 @@ export default function DebtsScreen() {
                 {(!!d.note || !!d.dueDate) && (
                   <View style={styles.metaRow}>
                     {!!d.dueDate && left > 0 && (
-                      <Text style={[styles.meta, overdue && { color: '#DC2626', fontWeight: '700' }]}>
+                      <Text style={[styles.meta, overdue && { color: COLORS.expense, fontWeight: '700' }]}>
                         {overdue ? 'Overdue · was due ' : 'Due '}{formatDate(d.dueDate)}
                       </Text>
                     )}
@@ -147,8 +150,8 @@ export default function DebtsScreen() {
                     </TouchableOpacity>
                   ) : (
                     <View style={[styles.settledPill]}>
-                      <Ionicons name="checkmark-circle" size={16} color={COLORS.primary} />
-                      <Text style={styles.settledText}>Settled</Text>
+                      <Ionicons name="checkmark-circle" size={16} color={accent} />
+                      <Text style={[styles.settledText, { color: accent }]}>Settled</Text>
                     </View>
                   )}
                   <TouchableOpacity style={styles.iconBtn} onPress={() => setMode({ kind: 'edit', debt: d })} accessibilityLabel={`Edit record for ${d.person}`}>
@@ -191,13 +194,14 @@ export default function DebtsScreen() {
 }
 
 function RecordSwitch({ value, onChange, text }: { value: boolean; onChange: (v: boolean) => void; text: string }) {
+  const { accent } = useTheme();
   return (
     <View style={styles.switchRow}>
       <View style={{ flex: 1 }}>
         <Text style={styles.switchTitle}>Add to cash book</Text>
         <Text style={styles.switchSub}>{text}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ false: '#E2E8F0', true: COLORS.primary }} thumbColor="#FFFFFF" />
+      <Switch value={value} onValueChange={onChange} trackColor={{ false: COLORS.track, true: accent }} thumbColor="#FFFFFF" />
     </View>
   );
 }
@@ -301,16 +305,16 @@ function RepayForm({ debt, onSubmit }: { debt: Debt; onSubmit: (amount: number, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { paddingHorizontal: 20, paddingBottom: 48 },
   summaryRow: { flexDirection: 'row', gap: 12 },
   tile: { flex: 1, borderRadius: 20, padding: 16 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tileLabel: { fontSize: 12.5, fontWeight: '600', color: '#475569' },
+  tileLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.textSecondary },
   tileValue: { fontSize: 22, fontWeight: '800', marginTop: 8 },
   net: { fontSize: 13, color: COLORS.textSecondary, marginTop: 12, marginBottom: 16, marginLeft: 4 },
-  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 12 },
+  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: COLORS.border, marginBottom: 12 },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   avatarText: { fontSize: 18, fontWeight: '800' },
@@ -324,7 +328,7 @@ const styles = StyleSheet.create({
   repayText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   settledPill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 11 },
   settledText: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
-  iconBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: COLORS.soft, alignItems: 'center', justifyContent: 'center' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -338,6 +342,6 @@ const styles = StyleSheet.create({
   switchTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   switchSub: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2 },
   error: { fontSize: 13, color: COLORS.expense, marginTop: -10, marginBottom: 14 },
-  repaySummary: { backgroundColor: '#F8FAFC', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 20 },
+  repaySummary: { backgroundColor: COLORS.background, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: COLORS.border, marginBottom: 20 },
   repayPerson: { fontSize: 17, fontWeight: '700', color: COLORS.text },
-});
+}));

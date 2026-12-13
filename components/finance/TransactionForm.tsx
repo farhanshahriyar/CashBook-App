@@ -2,12 +2,11 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
-  Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
 } from 'react-native';
-import { COLORS, TRANSACTION_CATEGORIES, CATEGORY_COLORS } from '../../lib/constants';
+import { Text, TextInput } from '../ui/Typography';
+import { COLORS, TRANSACTION_CATEGORIES, themed } from '../../lib/constants';
 import { getLocalDateString } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Transaction } from '../../lib/db/queries';
@@ -26,6 +25,8 @@ interface TransactionFormProps {
 
 export function TransactionForm({ transaction, onSubmit }: TransactionFormProps) {
   const [type, setType] = useState<'income' | 'expense'>(transaction?.type ?? 'expense');
+  // Spending is red and income is green everywhere in the app
+  const tone = type === 'income' ? COLORS.income : COLORS.expense;
   const [amount, setAmount] = useState(transaction?.amount?.toString() ?? '');
   const [title, setTitle] = useState(transaction?.note?.split('\n')[0] ?? '');
   const [category, setCategory] = useState(transaction?.category ?? TRANSACTION_CATEGORIES[0]);
@@ -107,12 +108,12 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
         <View style={styles.amountRow}>
           <Text style={[styles.currencySymbol, amount ? styles.currencySymbolActive : null]}>৳</Text>
           <TextInput
-            style={[styles.amountInput, !amount && styles.amountPlaceholder]}
+            style={[styles.amountInput, !amount ? styles.amountPlaceholder : { color: tone }]}
             value={amount}
             onChangeText={setAmount}
             keyboardType="decimal-pad"
             placeholder="0.00"
-            placeholderTextColor="#CBD5E1"
+            placeholderTextColor={COLORS.faint}
             returnKeyType="done"
             caretHidden={false}
             accessibilityLabel="Amount"
@@ -148,25 +149,20 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
         <View style={styles.categoryGrid}>
           {TRANSACTION_CATEGORIES.map((cat) => {
             const isSelected = category === cat;
-            const catColor = CATEGORY_COLORS[cat] || COLORS.textSecondary;
             return (
               <TouchableOpacity
                 key={cat}
                 onPress={() => setCategory(cat)}
                 style={[
                   styles.categoryChip,
-                  isSelected && {
-                    borderColor: catColor,
-                    borderWidth: 2,
-                    backgroundColor: catColor + '10',
-                  },
+                  isSelected && { backgroundColor: tone, borderColor: tone },
                 ]}
                 activeOpacity={0.7}
               >
                 <Text
                   style={[
                     styles.categoryChipText,
-                    isSelected && { color: catColor, fontWeight: '600' },
+                    isSelected && styles.categoryChipTextActive,
                   ]}
                 >
                   {cat}
@@ -199,12 +195,12 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
         style={[
           styles.submitButton,
           !isValid && styles.submitButtonDisabled,
-          type === 'income' && styles.submitButtonIncome,
         ]}
         onPress={handleSubmit}
         disabled={!isValid}
         activeOpacity={0.8}
       >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: tone }]} />
         <Text style={styles.submitButtonText}>
           {transaction
             ? 'Update Transaction'
@@ -217,7 +213,7 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   scrollView: {
     flex: 1,
   },
@@ -230,7 +226,7 @@ const styles = StyleSheet.create({
   // Toggle
   toggleContainer: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.soft,
     borderRadius: 16,
     padding: 4,
     marginBottom: 20,
@@ -241,11 +237,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 12,
   },
+  // Active segment: a white pill, like the active tab in the nav bar
   toggleBtnActiveExpense: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: COLORS.card,
   },
   toggleBtnActiveIncome: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: COLORS.card,
   },
   toggleBtnText: {
     fontSize: 15,
@@ -253,10 +250,10 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   toggleBtnTextActiveExpense: {
-    color: '#EF4444',
+    color: COLORS.expense,
   },
   toggleBtnTextActiveIncome: {
-    color: '#16A34A',
+    color: COLORS.income,
   },
 
   // Amount
@@ -274,15 +271,15 @@ const styles = StyleSheet.create({
   currencySymbol: {
     fontSize: 24,
     fontWeight: '400',
-    color: '#CBD5E1',
+    color: COLORS.muted,
     marginRight: 6,
   },
   currencySymbolActive: {
-    color: '#94A3B8',
+    color: COLORS.textSecondary,
   },
   amountInput: {
-    fontSize: 32,
-    fontWeight: 'bold',
+    fontSize: 40,
+    fontWeight: '800',
     color: COLORS.text,
     minWidth: 80,
     textAlign: 'left',
@@ -290,7 +287,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   amountPlaceholder: {
-    color: '#CBD5E1',
+    color: COLORS.faint,
   },
   errorText: {
     fontSize: 13,
@@ -355,17 +352,19 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: COLORS.textSecondary,
   },
+  categoryChipTextActive: {
+    color: COLORS.white,
+    fontWeight: '600',
+  },
 
   // Submit
   submitButton: {
-    backgroundColor: '#EF4444',
+    overflow: 'hidden',
+    backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: 'center',
     marginTop: 8,
-  },
-  submitButtonIncome: {
-    backgroundColor: '#16A34A',
   },
   submitButtonDisabled: {
     opacity: 0.4,
@@ -375,4 +374,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-});
+}));

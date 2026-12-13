@@ -2,57 +2,48 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
-  Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
+import { Text } from '../../components/ui/Typography';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFinance } from '../../contexts/FinanceContext';
 import { useUser } from '../../contexts/UserContext';
 import { usePlanner } from '../../contexts/PlannerContext';
-import { TransactionForm } from '../../components/finance/TransactionForm';
 import { BalanceCard } from '../../components/finance/BalanceCard';
+import { CashFlowCard } from '../../components/finance/CashFlowCard';
 import { AppModal } from '../../components/ui/Modal';
 import { TransactionDetails } from '../../components/finance/TransactionDetails';
-import { COLORS, CATEGORY_ICONS, CATEGORY_COLORS, INCOME_ICON } from '../../lib/constants';
+import { COLORS, CATEGORY_ICONS, INCOME_ICON, themed, badge, currentScheme, statusBarStyle } from '../../lib/constants';
 import { formatCurrency, formatDate, getLocalDateString } from '../../lib/format';
 import { billStatus, daysBetween, sortBillsByDue, type BillStatus } from '../../lib/planner';
 import type { Transaction } from '../../lib/db/queries';
+import { useTheme } from '../../contexts/ThemeContext';
 
 export default function DashboardScreen() {
   const router = useRouter();
-  const { balance, monthlyIncome, monthlyExpense, transactions, goals, loading, addTransaction } = useFinance();
+  const insets = useSafeAreaInsets();
+  const { balance, monthlyIncome, monthlyExpense, transactions, goals, loading } = useFinance();
   const { profile } = useUser();
+  const { accent } = useTheme();
   const { bills, budgetStatuses } = usePlanner();
   const recentTransactions = transactions.slice(0, 5);
   const activeGoals = goals.slice(0, 3);
   const [viewTx, setViewTx] = useState<Transaction | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
 
   const today = getLocalDateString();
   const upcomingBills = sortBillsByDue(bills).filter((b) => b.isActive).slice(0, 3);
   const overBudget = budgetStatuses.filter((b) => b.state === 'over').length;
   const nearBudget = budgetStatuses.filter((b) => b.state === 'warning').length;
 
-  const handleAdd = async (data: { type: 'income' | 'expense'; amount: number; category: string; note: string; date: string }) => {
-    try {
-      await addTransaction(data);
-      setShowAdd(false);
-    } catch (err) {
-      console.error('Save transaction failed:', err);
-      Alert.alert('Not saved', 'Could not save the transaction. Please try again.');
-    }
-  };
-
-  const quickActions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; tint: string; bg: string; onPress: () => void }[] = [
-    { key: 'add', label: 'Add', icon: 'add-circle-outline', tint: COLORS.primary, bg: '#DCFCE7', onPress: () => setShowAdd(true) },
-    { key: 'budgets', label: 'Budgets', icon: 'pie-chart-outline', tint: '#7C3AED', bg: '#EDE9FE', onPress: () => router.push('/budgets') },
-    { key: 'bills', label: 'Bills', icon: 'calendar-outline', tint: '#2563EB', bg: '#DBEAFE', onPress: () => router.push('/bills') },
-    { key: 'debts', label: 'Lend/Borrow', icon: 'people-outline', tint: '#D97706', bg: '#FEF3C7', onPress: () => router.push('/debts') },
+  // "Add" lives in the floating + button of the nav bar, so it is not repeated here.
+  const quickActions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }[] = [
+    { key: 'budgets', label: 'Budgets', icon: 'pie-chart-outline', onPress: () => router.push('/budgets') },
+    { key: 'bills', label: 'Bills', icon: 'calendar-outline', onPress: () => router.push('/bills') },
+    { key: 'debts', label: 'Lend & Borrow', icon: 'people-outline', onPress: () => router.push('/debts') },
   ];
 
   const billLabel = (status: BillStatus, dueDate: string) => {
@@ -72,23 +63,23 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" translucent={true} />
-      
-      <ScrollView bounces={false} style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        
-        {/* Top Header Section (Green Background) — UNTOUCHED */}
+      <StatusBar style={statusBarStyle()} />
+
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+
+        {/* Header: greeting + dark balance card */}
         <View style={styles.headerBackground}>
-          <SafeAreaView>
+          <SafeAreaView edges={['top']}>
             <View style={styles.headerTop}>
-              <View>
-                <Text style={styles.welcomeText}>Welcome,</Text>
-                <Text style={styles.nameText}>{profile?.fullName || 'Guest User'} 👋</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.welcomeText}>{greeting()}</Text>
+                <Text style={styles.nameText} numberOfLines={1}>{profile?.fullName || 'Guest User'}</Text>
               </View>
-              <View style={styles.avatarContainer}>
+              <TouchableOpacity style={styles.avatarContainer} onPress={() => router.push('/(tabs)/settings')} accessibilityLabel="Open profile">
                 <Text style={styles.avatarText}>
                   {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : 'G'}
                 </Text>
-              </View>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.balanceSection}>
@@ -108,8 +99,8 @@ export default function DashboardScreen() {
           <View style={styles.quickRow}>
             {quickActions.map((a) => (
               <TouchableOpacity key={a.key} style={styles.quickItem} onPress={a.onPress} activeOpacity={0.75} accessibilityLabel={a.label}>
-                <View style={[styles.quickIcon, { backgroundColor: a.bg }]}>
-                  <Ionicons name={a.icon} size={22} color={a.tint} />
+                <View style={styles.quickIcon}>
+                  <Ionicons name={a.icon} size={20} color={COLORS.text} />
                 </View>
                 <Text style={styles.quickLabel} numberOfLines={1}>{a.label}</Text>
               </TouchableOpacity>
@@ -119,15 +110,18 @@ export default function DashboardScreen() {
           {/* Budget attention banner */}
           {(overBudget > 0 || nearBudget > 0) && (
             <TouchableOpacity style={styles.alertBanner} onPress={() => router.push('/budgets')} activeOpacity={0.8}>
-              <Ionicons name="warning-outline" size={18} color="#B45309" />
+              <Ionicons name="warning-outline" size={18} color={COLORS.warn} />
               <Text style={styles.alertText}>
                 {overBudget > 0
                   ? overBudget + (overBudget === 1 ? ' budget' : ' budgets') + ' exceeded this month'
                   : nearBudget + (nearBudget === 1 ? ' budget is' : ' budgets are') + ' above 80% this month'}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color="#B45309" />
+              <Ionicons name="chevron-forward" size={16} color={COLORS.warn} />
             </TouchableOpacity>
           )}
+
+          {/* Weekly in/out and running balance */}
+          <CashFlowCard transactions={transactions} bills={bills} today={today} accent={accent} />
 
           {/* Upcoming Bills */}
           {upcomingBills.length > 0 && (
@@ -173,7 +167,7 @@ export default function DashboardScreen() {
 
           {activeGoals.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Ionicons name="flag-outline" size={24} color="#94A3B8" />
+              <Ionicons name="flag-outline" size={24} color={COLORS.muted} />
               <Text style={styles.emptyCardText}>No active goals yet</Text>
             </View>
           ) : (
@@ -182,7 +176,7 @@ export default function DashboardScreen() {
                 const progress = goal.targetAmount > 0
                   ? Math.min((goal.savedAmount / goal.targetAmount) * 100, 100)
                   : 0;
-                const goalColor = goal.color || '#16A34A';
+                const goalColor = goal.color || accent;
 
                 return (
                   <React.Fragment key={goal.id}>
@@ -226,7 +220,7 @@ export default function DashboardScreen() {
 
           {recentTransactions.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Ionicons name="receipt-outline" size={24} color="#94A3B8" />
+              <Ionicons name="receipt-outline" size={24} color={COLORS.muted} />
               <Text style={styles.emptyCardText}>No transactions yet</Text>
             </View>
           ) : (
@@ -236,10 +230,8 @@ export default function DashboardScreen() {
                 const icon = isIncome
                   ? INCOME_ICON
                   : (CATEGORY_ICONS[tx.category] || 'ellipsis-horizontal-outline');
-                const iconColor = isIncome
-                  ? '#16A34A'
-                  : (CATEGORY_COLORS[tx.category] || '#64748B');
-                const iconBg = isIncome ? '#DCFCE7' : '#F8FAFC';
+                const iconColor = isIncome ? COLORS.income : COLORS.text;
+                const iconBg = isIncome ? COLORS.incomeLight : COLORS.soft;
 
                 return (
                   <TouchableOpacity key={tx.id} activeOpacity={0.7} onPress={() => setViewTx(tx)}>
@@ -256,7 +248,7 @@ export default function DashboardScreen() {
                           {isIncome ? 'Income' : tx.category}
                         </Text>
                       </View>
-                      <Text style={[styles.txAmount, { color: isIncome ? '#16A34A' : '#EF4444' }]}>
+                      <Text style={[styles.txAmount, { color: isIncome ? COLORS.income : COLORS.expense }]}>
                         {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
                       </Text>
                     </View>
@@ -266,247 +258,125 @@ export default function DashboardScreen() {
             </View>
           )}
 
-          {/* Bottom spacer for tab bar */}
-          <View style={{ height: 100 }} />
+          <View style={{ height: 44 }} />
         </View>
       </ScrollView>
+      {/* Keeps scrolled content from running under the status bar */}
+      <View style={[styles.statusCover, { height: insets.top }]} pointerEvents="none" />
 
       {/* View Modal */}
       <AppModal visible={!!viewTx} onClose={() => setViewTx(null)} title="Transaction Details">
         {viewTx && <TransactionDetails tx={viewTx} />}
       </AppModal>
-
-      {/* Quick add */}
-      <AppModal visible={showAdd} onClose={() => setShowAdd(false)} title="Add Transaction">
-        {showAdd && <TransactionForm onSubmit={handleAdd} />}
-      </AppModal>
     </View>
   );
 }
 
-const BILL_TONE: Record<BillStatus, { fg: string; bg: string }> = {
-  overdue: { fg: '#DC2626', bg: '#FEE2E2' },
-  'due-today': { fg: '#D97706', bg: '#FEF3C7' },
-  'due-soon': { fg: '#D97706', bg: '#FEF3C7' },
-  upcoming: { fg: '#2563EB', bg: '#DBEAFE' },
-  paid: { fg: '#16A34A', bg: '#DCFCE7' },
-};
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
-const styles = StyleSheet.create({
-  quickRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
+const BILL_TONE: Record<BillStatus, { fg: string; bg: string }> = themed(() => ({
+  overdue: badge(COLORS.expense, '#FEE2E2', currentScheme()),
+  'due-today': badge(COLORS.warn, '#FEF3C7', currentScheme()),
+  'due-soon': badge(COLORS.warn, '#FEF3C7', currentScheme()),
+  upcoming: badge('#2563EB', '#DBEAFE', currentScheme()),
+  paid: badge(COLORS.income, '#DCFCE7', currentScheme()),
+}));
+
+const CARD = themed(() => ({
+  backgroundColor: COLORS.card,
+  borderRadius: 24,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+} as const));
+
+const styles = themed(() => StyleSheet.create({
+  quickRow: { flexDirection: 'row', gap: 10, marginBottom: 20 },
+  quickItem: {
+    ...CARD,
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 14,
     borderRadius: 20,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    marginBottom: 16,
   },
-  quickItem: { flex: 1, alignItems: 'center' },
   quickIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.soft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
-  quickLabel: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  quickLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.text },
   alertBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: COLORS.warnBg,
     borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: 14,
+    borderColor: COLORS.warnBorder,
+    borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: 14,
     marginBottom: 20,
   },
-  alertText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#92400E' },
-  sectionLink: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  center: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loading: {
-    fontSize: 16,
-    color: COLORS.textSecondary,
-  },
-  scrollView: {
-    flex: 1,
-  },
+  alertText: { flex: 1, fontSize: 13, fontWeight: '600', color: COLORS.warnText },
+  sectionLink: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  container: { flex: 1, backgroundColor: COLORS.background },
+  center: { flex: 1, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
+  loading: { fontSize: 16, color: COLORS.textSecondary },
+  scrollView: { flex: 1 },
+  statusCover: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: COLORS.background },
 
-  // Header — UNTOUCHED
-  headerBackground: {
-    backgroundColor: COLORS.primary,
-    paddingBottom: 24,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-  },
+  // Header
+  headerBackground: { paddingHorizontal: 20 },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 12,
   },
-  welcomeText: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.8)',
-    marginBottom: 4,
-  },
-  nameText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: COLORS.white,
-  },
+  welcomeText: { fontSize: 14, color: COLORS.textSecondary, marginBottom: 2 },
+  nameText: { fontSize: 22, fontWeight: '700', color: COLORS.text, letterSpacing: -0.3 },
   avatarContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 12,
   },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: COLORS.white,
-  },
-  balanceSection: {
-    paddingHorizontal: 20,
-    marginTop: 16,
-  },
+  avatarText: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  balanceSection: { marginTop: 18 },
 
   // Content
-  contentSection: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-  },
+  contentSection: { paddingHorizontal: 20, paddingTop: 16 },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  sectionCount: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#94A3B8',
-  },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  sectionCount: { fontSize: 13, fontWeight: '500', color: COLORS.muted },
 
   // Empty State
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingVertical: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-  },
-  emptyCardText: {
-    fontSize: 14,
-    color: '#94A3B8',
-    marginTop: 8,
-  },
+  emptyCard: { ...CARD, paddingVertical: 32, alignItems: 'center', justifyContent: 'center' },
+  emptyCardText: { fontSize: 14, color: COLORS.muted, marginTop: 8 },
 
   // Goals
-  goalsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-  },
-  goalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  goalDivider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-  },
+  goalsCard: { ...CARD, paddingHorizontal: 16, paddingVertical: 6 },
+  goalRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  goalDivider: { height: 1, backgroundColor: COLORS.border },
   goalIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  goalEmoji: {
-    fontSize: 20,
-  },
-  goalInfo: {
-    flex: 1,
-    marginRight: 14,
-  },
-  goalTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 8,
-  },
-  goalBarTrack: {
-    height: 6,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  goalBarFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  goalAmounts: {
-    alignItems: 'flex-end',
-    minWidth: 70,
-  },
-  goalSaved: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  goalTarget: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-
-  // Transactions
-  txCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-  },
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  txDivider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-  },
-  txIcon: {
     width: 42,
     height: 42,
     borderRadius: 21,
@@ -514,21 +384,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 14,
   },
-  txInfo: {
-    flex: 1,
+  goalEmoji: { fontSize: 19 },
+  goalInfo: { flex: 1, marginRight: 14 },
+  goalTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text, marginBottom: 8 },
+  goalBarTrack: { height: 5, backgroundColor: COLORS.soft, borderRadius: 3, overflow: 'hidden' },
+  goalBarFill: { height: '100%', borderRadius: 3 },
+  goalAmounts: { alignItems: 'flex-end', minWidth: 70 },
+  goalSaved: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  goalTarget: { fontSize: 11.5, color: COLORS.muted, marginTop: 2 },
+
+  // Transactions
+  txCard: { ...CARD, paddingHorizontal: 16, paddingVertical: 6 },
+  txRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  txDivider: { height: 1, backgroundColor: COLORS.border },
+  txIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
   },
-  txTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#0F172A',
-    marginBottom: 3,
-  },
-  txCategory: {
-    fontSize: 12,
-    color: '#94A3B8',
-  },
-  txAmount: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
+  txInfo: { flex: 1 },
+  txTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text, marginBottom: 2 },
+  txCategory: { fontSize: 12.5, color: COLORS.muted },
+  txAmount: { fontSize: 15, fontWeight: '700' },
+}));

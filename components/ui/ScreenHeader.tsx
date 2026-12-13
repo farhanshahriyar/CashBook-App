@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
+import { ThemedFill } from './ThemedFill';
 
 interface ScreenHeaderProps {
   title: string;
@@ -31,7 +33,8 @@ export function ScreenHeader({ title, subtitle, onAdd, addLabel = 'Add' }: Scree
       </View>
       {onAdd ? (
         <TouchableOpacity onPress={onAdd} style={styles.addBtn} accessibilityLabel={addLabel}>
-          <Ionicons name="add" size={24} color={COLORS.primary} />
+          <ThemedFill />
+          <Ionicons name="add" size={22} color={COLORS.white} />
         </TouchableOpacity>
       ) : (
         <View style={styles.spacer} />
@@ -40,7 +43,7 @@ export function ScreenHeader({ title, subtitle, onAdd, addLabel = 'Add' }: Scree
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -65,9 +68,10 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: COLORS.primary,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   spacer: { width: 40 },
-});
+}));

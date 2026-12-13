@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Switch } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, Alert, Switch } from 'react-native';
+import { Text } from '../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { usePlanner, type BillInput } from '../contexts/PlannerContext';
 import { useNotifications } from '../contexts/NotificationContext';
+import { describeRemind, formatReminderTime, REMIND_OPTIONS, remindDays } from '../lib/reminders';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { AppModal } from '../components/ui/Modal';
 import { DateField } from '../components/ui/DateField';
 import { TextField, ChipRow, PrimaryButton, EmptyState } from '../components/ui/FormBits';
-import { CATEGORY_COLORS, CATEGORY_ICONS, COLORS, TRANSACTION_CATEGORIES } from '../lib/constants';
+import { CATEGORY_COLORS, CATEGORY_ICONS, COLORS, TRANSACTION_CATEGORIES, themed, badge, currentScheme, statusBarStyle } from '../lib/constants';
 import { formatCurrency, formatDate, getLocalDateString } from '../lib/format';
 import { amountError, parseAmount } from '../lib/money';
 import {
@@ -21,6 +23,8 @@ import {
   type BillFrequency,
   type BillStatus,
 } from '../lib/planner';
+import { useTheme } from '../contexts/ThemeContext';
+import { ThemedFill } from '../components/ui/ThemedFill';
 
 const FREQUENCIES: { value: BillFrequency; label: string }[] = [
   { value: 'once', label: 'One time' },
@@ -29,17 +33,18 @@ const FREQUENCIES: { value: BillFrequency; label: string }[] = [
   { value: 'yearly', label: 'Yearly' },
 ];
 
-const STATUS_STYLE: Record<BillStatus, { fg: string; bg: string; label: string }> = {
-  overdue: { fg: '#DC2626', bg: '#FEE2E2', label: 'Overdue' },
-  'due-today': { fg: '#B45309', bg: '#FEF3C7', label: 'Due today' },
-  'due-soon': { fg: '#B45309', bg: '#FEF3C7', label: 'Due soon' },
-  upcoming: { fg: '#2563EB', bg: '#DBEAFE', label: 'Upcoming' },
-  paid: { fg: '#16A34A', bg: '#DCFCE7', label: 'Paid' },
-};
+const STATUS_STYLE: Record<BillStatus, { fg: string; bg: string; label: string }> = themed(() => ({
+  overdue: { ...badge(COLORS.expense, '#FEE2E2', currentScheme()), label: 'Overdue' },
+  'due-today': { ...badge(COLORS.warn, '#FEF3C7', currentScheme()), label: 'Due today' },
+  'due-soon': { ...badge(COLORS.warn, '#FEF3C7', currentScheme()), label: 'Due soon' },
+  upcoming: { ...badge('#2563EB', '#DBEAFE', currentScheme()), label: 'Upcoming' },
+  paid: { ...badge(COLORS.income, '#DCFCE7', currentScheme()), label: 'Paid' },
+}));
 
 export default function BillsScreen() {
   const { bills, addBill, editBill, removeBill, payBill } = usePlanner();
   const { ensurePermission } = useNotifications();
+  const { accent } = useTheme();
   const [editing, setEditing] = useState<Bill | 'new' | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -88,7 +93,7 @@ export default function BillsScreen() {
 
   const handleSave = async (input: BillInput) => {
     try {
-      if (input.remind) {
+      if (remindDays(input.remind) > 0) {
         const granted = await ensurePermission();
         if (!granted) {
           Alert.alert('Reminders are off', 'The bill is saved, but CashBook cannot send reminders until notifications are allowed in your device settings.');
@@ -114,7 +119,7 @@ export default function BillsScreen() {
         : status === 'due-today'
           ? 'Due today'
           : `Due ${formatDate(bill.dueDate)} · in ${days} day${days === 1 ? '' : 's'}`;
-    const catColor = CATEGORY_COLORS[bill.category] || '#64748B';
+    const catColor = CATEGORY_COLORS[bill.category] || COLORS.textSecondary;
 
     return (
       <View key={bill.id} style={styles.card}>
@@ -126,8 +131,13 @@ export default function BillsScreen() {
             <Text style={styles.title} numberOfLines={1}>{bill.title}</Text>
             <Text style={styles.sub}>
               {FREQUENCIES.find((f) => f.value === bill.frequency)?.label}
-              {bill.remind && bill.isActive ? '  ·  ' : ''}
-              {bill.remind && bill.isActive ? <Ionicons name="notifications-outline" size={12} color={COLORS.textSecondary} /> : null}
+              {remindDays(bill.remind) > 0 && bill.isActive ? (
+                <>
+                  {'  ·  '}
+                  <Ionicons name="notifications-outline" size={12} color={COLORS.textSecondary} />
+                  {' ' + (REMIND_OPTIONS.find((o) => o.days === remindDays(bill.remind))?.label ?? `${remindDays(bill.remind)} days before`)}
+                </>
+              ) : null}
             </Text>
           </View>
           <Text style={styles.amount}>{formatCurrency(bill.amount)}</Text>
@@ -137,7 +147,7 @@ export default function BillsScreen() {
           <View style={[styles.statusPill, { backgroundColor: st.bg }]}>
             <Text style={[styles.statusText, { color: st.fg }]}>{st.label}</Text>
           </View>
-          <Text style={[styles.dueText, status === 'overdue' && { color: '#DC2626' }]} numberOfLines={1}>{dueText}</Text>
+          <Text style={[styles.dueText, status === 'overdue' && { color: COLORS.expense }]} numberOfLines={1}>{dueText}</Text>
         </View>
 
         <View style={styles.actions}>
@@ -148,6 +158,7 @@ export default function BillsScreen() {
               disabled={busyId === bill.id}
               accessibilityLabel={`Mark ${bill.title} as paid`}
             >
+              <ThemedFill />
               <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
               <Text style={styles.payText}>{busyId === bill.id ? 'Saving…' : 'Mark paid'}</Text>
             </TouchableOpacity>
@@ -167,7 +178,7 @@ export default function BillsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <ScreenHeader title="Bills" subtitle="Recurring & upcoming payments" onAdd={() => setEditing('new')} addLabel="Add bill" />
 
       {bills.length === 0 ? (
@@ -181,14 +192,14 @@ export default function BillsScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.summaryRow}>
-            <View style={[styles.summaryTile, { backgroundColor: '#EFF6FF' }]}>
+            <View style={[styles.summaryTile, { backgroundColor: COLORS.infoLight }]}>
               <Text style={styles.summaryLabel}>Due in 7 days</Text>
-              <Text style={[styles.summaryValue, { color: '#1D4ED8' }]}>{formatCurrency(next7.total)}</Text>
+              <Text style={[styles.summaryValue, { color: COLORS.info }]}>{formatCurrency(next7.total)}</Text>
               <Text style={styles.summarySub}>{next7.count} bill{next7.count === 1 ? '' : 's'}</Text>
             </View>
-            <View style={[styles.summaryTile, { backgroundColor: overdue.length ? '#FEF2F2' : '#F0FDF4' }]}>
+            <View style={[styles.summaryTile, { backgroundColor: overdue.length ? COLORS.expenseLight : COLORS.incomeLight }]}>
               <Text style={styles.summaryLabel}>Overdue</Text>
-              <Text style={[styles.summaryValue, { color: overdue.length ? '#DC2626' : COLORS.primary }]}>{overdue.length}</Text>
+              <Text style={[styles.summaryValue, { color: overdue.length ? COLORS.expense : COLORS.text }]}>{overdue.length}</Text>
               <Text style={styles.summarySub}>{overdue.length ? 'Needs attention' : 'All caught up'}</Text>
             </View>
           </View>
@@ -216,7 +227,11 @@ function BillForm({ bill, onSubmit }: { bill?: Bill; onSubmit: (input: BillInput
   const [category, setCategory] = useState(bill?.category ?? 'Housing');
   const [dueDate, setDueDate] = useState<string | null>(bill?.dueDate ?? getLocalDateString());
   const [frequency, setFrequency] = useState<BillFrequency>(bill?.frequency ?? 'monthly');
-  const [remind, setRemind] = useState(bill ? !!bill.remind : true);
+  const [remind, setRemind] = useState(bill ? remindDays(bill.remind) > 0 : true);
+  // Days before the due date to start reminding (kept in the existing `remind` column)
+  const [remindBefore, setRemindBefore] = useState(bill && remindDays(bill.remind) > 0 ? remindDays(bill.remind) : 1);
+  const { reminderTime } = useNotifications();
+  const { accent } = useTheme();
   const [saving, setSaving] = useState(false);
 
   const amount = parseAmount(amountText);
@@ -227,7 +242,7 @@ function BillForm({ bill, onSubmit }: { bill?: Bill; onSubmit: (input: BillInput
     if (!valid || amount === null || !dueDate) return;
     setSaving(true);
     try {
-      await onSubmit({ title: title.trim(), amount, category, dueDate, frequency, remind: remind ? 1 : 0 });
+      await onSubmit({ title: title.trim(), amount, category, dueDate, frequency, remind: remind ? remindBefore : 0 });
     } finally {
       setSaving(false);
     }
@@ -244,30 +259,40 @@ function BillForm({ bill, onSubmit }: { bill?: Bill; onSubmit: (input: BillInput
         options={TRANSACTION_CATEGORIES.map((c) => ({ value: c, label: c }))}
         value={category}
         onChange={setCategory}
-        activeColor={CATEGORY_COLORS[category] || '#1E293B'}
+        activeColor={CATEGORY_COLORS[category] || '#27272A'}
       />
       <View style={styles.switchRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.switchTitle}>Remind me</Text>
-          <Text style={styles.switchSub}>9 AM the day before it's due</Text>
+          <Text style={styles.switchSub}>
+            {remind ? `In your ${formatReminderTime(reminderTime)} reminder, ${describeRemind(remindBefore)}` : 'No reminder for this bill'}
+          </Text>
         </View>
-        <Switch value={remind} onValueChange={setRemind} trackColor={{ false: '#E2E8F0', true: COLORS.primary }} thumbColor="#FFFFFF" />
+        <Switch value={remind} onValueChange={setRemind} trackColor={{ false: COLORS.track, true: accent }} thumbColor="#FFFFFF" />
       </View>
+      {remind && (
+        <ChipRow
+          label="START REMINDING"
+          options={REMIND_OPTIONS.map((o) => ({ value: String(o.days), label: o.label }))}
+          value={String(remindBefore)}
+          onChange={(v) => setRemindBefore(Number(v))}
+        />
+      )}
       <PrimaryButton title={bill ? 'Update Bill' : 'Add Bill'} onPress={submit} disabled={!valid} loading={saving} />
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { paddingHorizontal: 20, paddingBottom: 48 },
   summaryRow: { flexDirection: 'row', gap: 12, marginBottom: 4 },
   summaryTile: { flex: 1, borderRadius: 20, padding: 16 },
-  summaryLabel: { fontSize: 12.5, fontWeight: '600', color: '#475569' },
+  summaryLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.textSecondary },
   summaryValue: { fontSize: 22, fontWeight: '800', marginTop: 6 },
-  summarySub: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  summarySub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
   section: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary, letterSpacing: 0.5, marginTop: 20, marginBottom: 10, marginLeft: 4 },
-  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#F1F5F9', marginBottom: 12 },
+  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: COLORS.border, marginBottom: 12 },
   cardTop: { flexDirection: 'row', alignItems: 'center' },
   icon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   title: { fontSize: 16, fontWeight: '700', color: COLORS.text },
@@ -285,11 +310,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: COLORS.primary,
+    overflow: 'hidden',
     borderRadius: 12,
     paddingVertical: 11,
   },
   payText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  iconBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: COLORS.soft, alignItems: 'center', justifyContent: 'center' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -302,4 +328,4 @@ const styles = StyleSheet.create({
   },
   switchTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   switchSub: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2 },
-});
+}));

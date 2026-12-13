@@ -27,7 +27,7 @@ export interface Bill {
   dueDate: string; // next due date, YYYY-MM-DD
   anchorDay: number; // original day of month, keeps monthly/yearly dates from drifting
   frequency: BillFrequency;
-  remind: number; // 1 = reminder notification on, 0 = off (SQLite has no boolean)
+  remind: number; // 0 = off, otherwise days before the due date to start reminding (1 = the day before)
   isActive: number; // 0 once a one-time bill is paid
   lastPaidDate: string | null;
 }

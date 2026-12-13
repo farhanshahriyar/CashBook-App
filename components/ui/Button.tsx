@@ -1,13 +1,13 @@
 import React from 'react';
 import {
   TouchableOpacity,
-  Text,
   StyleSheet,
   ActivityIndicator,
   ViewStyle,
   TextStyle,
 } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { Text } from './Typography';
+import { COLORS, themed } from '../../lib/constants';
 
 interface ButtonProps {
   title: string;
@@ -61,7 +61,7 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   button: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -100,4 +100,4 @@ const styles = StyleSheet.create({
   disabledLabel: {
     color: COLORS.textSecondary,
   },
-});
+}));

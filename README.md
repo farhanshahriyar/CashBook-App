@@ -54,16 +54,43 @@ cd CashBook-App
 ### 2. Install Dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
-### 3. Start the Development Server
+`npm ci` installs the exact versions from `package-lock.json`. Avoid `npm install <package>` for Expo or React Native libraries; use `npx expo install <package>` so the version matches the Expo SDK.
+
+### 3. Get the right Expo Go (important)
+
+This project uses **Expo SDK 54**. Expo Go only opens projects built for the same SDK, and the Play Store / App Store version of Expo Go is usually a newer SDK. If the app does nothing or says *"Project is incompatible with this version of Expo Go"*, this is why.
+
+- **Android:** uninstall Expo Go, then install the SDK 54 build from <https://expo.dev/go> (choose SDK 54 → Android), or directly: [Expo-Go-54.0.8.apk](https://github.com/expo/expo-go-releases/releases/download/Expo-Go-54.0.8/Expo-Go-54.0.8.apk).
+- **iPhone:** follow the SDK 54 instructions on <https://expo.dev/go>.
+
+### 4. Start the Development Server
 
 ```bash
 npx expo start
 ```
 
-Use the **Expo Go** app on your mobile device to scan the QR code and experience the app!
+Scan the QR code with Expo Go. Your phone and computer must be on the same Wi-Fi; if they can't reach each other, use `npx expo start --tunnel`.
+
+### Without Expo Go
+
+Plug in an Android phone with USB debugging on (or start an emulator) and run:
+
+```bash
+npx expo run:android
+```
+
+This builds and installs a real app. It needs Android Studio / the Android SDK, and the first build takes a few minutes.
+
+### Checks
+
+```bash
+npm run typecheck   # TypeScript
+npm test            # unit tests
+npx expo-doctor     # Expo dependency health
+```
 
 ---
 

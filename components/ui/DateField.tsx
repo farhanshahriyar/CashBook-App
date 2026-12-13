@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { Modal, View, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
+import { Text } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
 import { formatDate, getLocalDateString, parseLocalDate } from '../../lib/format';
+import { useTheme } from '../../contexts/ThemeContext';
 
 interface DateFieldProps {
   label: string;
@@ -23,6 +25,7 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
  * dependency (and no new app build) is needed.
  */
 export function DateField({ label, value, onChange, maxDate, minDate, optional, placeholder = 'Select a date' }: DateFieldProps) {
+  const { accent } = useTheme();
   const [open, setOpen] = useState(false);
   const initial = value ? parseLocalDate(value) : new Date();
   const [view, setView] = useState({ y: initial.getFullYear(), m: initial.getMonth() });
@@ -91,7 +94,7 @@ export function DateField({ label, value, onChange, maxDate, minDate, optional, 
                     style={styles.cell}
                     accessibilityLabel={formatDate(d)}
                   >
-                    <View style={[styles.day, isSel && styles.daySelected, d === today && !isSel && styles.dayToday]}>
+                    <View style={[styles.day, isSel && { backgroundColor: accent }, d === today && !isSel && [styles.dayToday, { borderColor: accent }]]}>
                       <Text style={[styles.dayText, isSel && styles.dayTextSelected, isOff && styles.dayTextOff]}>
                         {Number(d.slice(8))}
                       </Text>
@@ -109,7 +112,7 @@ export function DateField({ label, value, onChange, maxDate, minDate, optional, 
               )}
               {!disabled(today) && (
                 <TouchableOpacity onPress={() => { onChange(today); setOpen(false); }} style={styles.footerBtn}>
-                  <Text style={[styles.footerBtnText, { color: COLORS.primary }]}>Today</Text>
+                  <Text style={[styles.footerBtnText, { color: accent }]}>Today</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -120,7 +123,7 @@ export function DateField({ label, value, onChange, maxDate, minDate, optional, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   field: { marginBottom: 18 },
   label: { fontSize: 11, fontWeight: '700', color: COLORS.textSecondary, letterSpacing: 1, marginBottom: 8 },
   input: {
@@ -139,20 +142,19 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: COLORS.card, borderRadius: 24, padding: 16 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  navBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F5F9' },
+  navBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.soft },
   monthTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   // 14.28% (not 100/7 %): the exact value rounds up on some devices and the
   // 7th column wrapped onto a new row, shifting every date by one weekday.
   cell: { width: '14.28%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-  weekday: { fontSize: 12, fontWeight: '700', color: '#94A3B8', textAlign: 'center', textAlignVertical: 'center' },
+  weekday: { fontSize: 12, fontWeight: '700', color: COLORS.muted, textAlign: 'center', textAlignVertical: 'center' },
   day: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  daySelected: { backgroundColor: COLORS.primary },
-  dayToday: { borderWidth: 1, borderColor: COLORS.primary },
+  dayToday: { borderWidth: 1 },
   dayText: { fontSize: 15, color: COLORS.text, fontWeight: '500' },
   dayTextSelected: { color: '#FFFFFF', fontWeight: '700' },
-  dayTextOff: { color: '#CBD5E1' },
+  dayTextOff: { color: COLORS.faint },
   footer: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 8 },
   footerBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
   footerBtnText: { fontSize: 15, fontWeight: '700', color: COLORS.textSecondary },
-});
+}));

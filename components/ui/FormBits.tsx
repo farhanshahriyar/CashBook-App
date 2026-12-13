@@ -1,16 +1,17 @@
 import React from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
+import { useTheme } from '../../contexts/ThemeContext';
+import { ThemedFill } from './ThemedFill';
 
 // Small, shared form building blocks so the Budgets, Bills and Lend & Borrow
 // screens look and behave the same as the existing transaction/goal forms.
@@ -49,7 +50,7 @@ export function ChipRow<T extends string>({
   options,
   value,
   onChange,
-  activeColor = '#1E293B',
+  activeColor,
 }: {
   label: string;
   options: ChipOption<T>[];
@@ -57,6 +58,8 @@ export function ChipRow<T extends string>({
   onChange: (v: T) => void;
   activeColor?: string;
 }) {
+  const { accent } = useTheme();
+  const tint = activeColor ?? accent;
   return (
     <View style={styles.field}>
       <FieldLabel>{label}</FieldLabel>
@@ -67,7 +70,7 @@ export function ChipRow<T extends string>({
             <TouchableOpacity
               key={o.value}
               onPress={() => onChange(o.value)}
-              style={[styles.chip, active && { backgroundColor: activeColor, borderColor: activeColor }]}
+              style={[styles.chip, active && { backgroundColor: tint, borderColor: tint }]}
               activeOpacity={0.7}
               accessibilityState={{ selected: active }}
             >
@@ -115,7 +118,7 @@ export function PrimaryButton({
   onPress,
   disabled,
   loading,
-  color = COLORS.primary,
+  color,
   icon,
   style,
 }: {
@@ -130,12 +133,13 @@ export function PrimaryButton({
   const off = disabled || loading;
   return (
     <TouchableOpacity
-      style={[styles.primary, { backgroundColor: color }, off && styles.primaryDisabled, style]}
+      style={[styles.primary, !!color && { backgroundColor: color }, off && styles.primaryDisabled, style]}
       onPress={onPress}
       disabled={off}
       activeOpacity={0.85}
       accessibilityRole="button"
     >
+      {!color && <ThemedFill />}
       {loading ? (
         <ActivityIndicator color="#FFFFFF" />
       ) : (
@@ -172,7 +176,7 @@ export function EmptyState({
   return (
     <View style={styles.empty}>
       <View style={styles.emptyIcon}>
-        <Ionicons name={icon} size={28} color="#94A3B8" />
+        <Ionicons name={icon} size={28} color={COLORS.muted} />
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyBody}>{body}</Text>
@@ -183,7 +187,7 @@ export function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   field: { marginBottom: 18 },
   label: { fontSize: 11, fontWeight: '700', color: COLORS.textSecondary, letterSpacing: 1, marginBottom: 8 },
   input: {
@@ -209,10 +213,11 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
   chipTextActive: { color: '#FFFFFF' },
-  toggle: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 16, padding: 4, marginBottom: 20 },
+  toggle: { flexDirection: 'row', backgroundColor: COLORS.soft, borderRadius: 16, padding: 4, marginBottom: 20 },
   toggleBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 12 },
   toggleText: { fontSize: 15, fontWeight: '600', color: COLORS.textSecondary },
   primary: {
+    overflow: 'hidden',
     flexDirection: 'row',
     gap: 8,
     paddingVertical: 16,
@@ -222,17 +227,17 @@ const styles = StyleSheet.create({
   },
   primaryDisabled: { opacity: 0.4 },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  track: { width: '100%', backgroundColor: '#F1F5F9', overflow: 'hidden' },
+  track: { width: '100%', backgroundColor: COLORS.soft, overflow: 'hidden' },
   empty: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 },
   emptyIcon: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.soft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   emptyTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 6, textAlign: 'center' },
   emptyBody: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 20 },
-});
+}));

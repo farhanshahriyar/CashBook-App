@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { Text, TextInput } from '../../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useUser } from '../../contexts/UserContext';
 import tw from '../../lib/tw';
-import { COLORS } from '../../lib/constants';
+import { COLORS, statusBarStyle } from '../../lib/constants';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -41,8 +42,8 @@ export default function ProfileScreen() {
   const isFormValid = fullName.trim().length > 0 && designation.trim().length > 0 && occupation.trim().length > 0;
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-white`}>
-      <StatusBar style="dark" />
+    <SafeAreaView style={tw`flex-1 bg-card`}>
+      <StatusBar style={statusBarStyle()} />
       <KeyboardAvoidingView
         style={tw`flex-1`}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -55,12 +56,12 @@ export default function ProfileScreen() {
             onPress={() => router.back()}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="arrow-back" size={28} color="#0F172A" />
+            <Ionicons name="arrow-back" size={28} color={COLORS.text} />
           </TouchableOpacity>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={tw`flex-grow`}>
             {/* Title */}
-            <Text style={tw`text-3xl font-bold text-slate-900 mb-8 leading-tight tracking-tight`}>
+            <Text style={tw`text-3xl font-bold text-zinc-900 mb-8 leading-tight tracking-tight`}>
               Set up your profile to{'\n'}continue
             </Text>
 
@@ -69,12 +70,12 @@ export default function ProfileScreen() {
               <View>
                 <TextInput
                   style={[
-                    tw`bg-[#F3F4F6] px-5 py-4 rounded-xl text-base`,
+                    tw`bg-field px-5 py-4 rounded-xl text-base`,
                     errors.fullName ? tw`border border-red-400` : null,
-                    { color: COLORS.text, selectionColor: '#16A34A' }
+                    { color: COLORS.text, selectionColor: COLORS.text }
                   ]}
                   placeholder="Full Name"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={COLORS.muted}
                   value={fullName}
                   onChangeText={(text) => {
                     setFullName(text);
@@ -88,12 +89,12 @@ export default function ProfileScreen() {
               <View>
                 <TextInput
                   style={[
-                    tw`bg-[#F3F4F6] px-5 py-4 rounded-xl text-base`,
+                    tw`bg-field px-5 py-4 rounded-xl text-base`,
                     errors.designation ? tw`border border-red-400` : null,
-                    { color: COLORS.text, selectionColor: '#16A34A' }
+                    { color: COLORS.text, selectionColor: COLORS.text }
                   ]}
                   placeholder="Designation"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={COLORS.muted}
                   value={designation}
                   onChangeText={(text) => {
                     setDesignation(text);
@@ -106,12 +107,12 @@ export default function ProfileScreen() {
               <View>
                 <TextInput
                   style={[
-                    tw`bg-[#F3F4F6] px-5 py-4 rounded-xl text-base`,
+                    tw`bg-field px-5 py-4 rounded-xl text-base`,
                     errors.occupation ? tw`border border-red-400` : null,
-                    { color: COLORS.text, selectionColor: '#16A34A' }
+                    { color: COLORS.text, selectionColor: COLORS.text }
                   ]}
                   placeholder="Occupation"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={COLORS.muted}
                   value={occupation}
                   onChangeText={(text) => {
                     setOccupation(text);
@@ -130,7 +131,7 @@ export default function ProfileScreen() {
               disabled={!isFormValid}
               style={[
                 tw`w-full py-4 rounded-xl mb-4`,
-                isFormValid ? tw`bg-[#16A34A]` : tw`bg-[#D1D5DB]` // matching disabled grey
+                isFormValid ? tw`bg-ink` : tw`bg-disabled` // matching disabled grey
               ]}
               activeOpacity={0.8}
             >
@@ -143,7 +144,7 @@ export default function ProfileScreen() {
             </TouchableOpacity>
 
             {/* <TouchableOpacity activeOpacity={0.7} style={tw`py-2`}>
-              <Text style={tw`text-center text-slate-700 font-semibold text-sm`}>
+              <Text style={tw`text-center text-zinc-700 font-semibold text-sm`}>
                 Continue with phone
               </Text>
             </TouchableOpacity> */}

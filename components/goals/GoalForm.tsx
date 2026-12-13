@@ -2,36 +2,16 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
-  Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
 } from 'react-native';
+import { Text, TextInput } from '../ui/Typography';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, GOAL_EMOJIS } from '../../lib/constants';
+import { COLORS, GOAL_EMOJIS, themed } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
-
-// Helper function to calculate a date that is X months in the future,
-// handling month-end dates by clamping to the last day of the month.
-function getSafeDeadlineDate(monthsToAdd: number): Date {
-  const date = new Date();
-  const targetMonth = date.getMonth() + monthsToAdd;
-  const targetYear = date.getFullYear() + Math.floor(targetMonth / 12);
-  const month = targetMonth % 12;
-  const lastDay = new Date(targetYear, month + 1, 0).getDate();
-  const day = Math.min(date.getDate(), lastDay);
-  return new Date(targetYear, month, day);
-}
-
-const DEADLINE_OPTIONS = [
-  { label: '30d', days: 30 },
-  { label: '60d', days: 60 },
-  { label: '90d', days: 90 },
-  { label: '6mo', days: 180 },
-  { label: '1yr', days: 365 },
-];
+import { ThemedFill } from '../ui/ThemedFill';
 
 const GOAL_COLORS = [
   '#16A34A', // green
@@ -54,7 +34,6 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
   const [title, setTitle] = useState(goal?.title ?? '');
   const [targetAmount, setTargetAmount] = useState(goal?.targetAmount?.toString() ?? '');
   const [startingAmount, setStartingAmount] = useState(goal?.savedAmount?.toString() ?? '0');
-  const [selectedDeadline, setSelectedDeadline] = useState(90);
   const [selectedColor, setSelectedColor] = useState(goal?.color ?? GOAL_COLORS[0]);
 
   // Strict parsing (parseFloat accepted "50abc" and dropped decimals after a comma)
@@ -73,15 +52,6 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
   }
 
   const isValid = title.trim().length > 0 && parsedTarget !== null && formError === null;
-
-  // Calculate target date based on deadline (convert days to months for month arithmetic)
-  const months = Math.round(selectedDeadline / 30);
-  const targetDate = getSafeDeadlineDate(months);
-  const formattedDate = targetDate.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
 
   const handleSubmit = () => {
     if (!isValid || parsedTarget === null) return;
@@ -173,32 +143,6 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
         </>
       )}
 
-      {/* Deadline */}
-      <Text style={styles.fieldLabel}>DEADLINE</Text>
-      <View style={styles.deadlineRow}>
-        {DEADLINE_OPTIONS.map((opt) => (
-          <TouchableOpacity
-            key={opt.days}
-            style={[
-              styles.deadlineChip,
-              selectedDeadline === opt.days && styles.deadlineChipActive,
-            ]}
-            onPress={() => setSelectedDeadline(opt.days)}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={[
-                styles.deadlineChipText,
-                selectedDeadline === opt.days && styles.deadlineChipTextActive,
-              ]}
-            >
-              {opt.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <Text style={styles.targetDateText}>Target date: {formattedDate}</Text>
-
       {/* Color Picker */}
       <Text style={styles.fieldLabel}>COLOR</Text>
       <View style={styles.colorRow}>
@@ -233,6 +177,7 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
         disabled={!isValid}
         activeOpacity={0.8}
       >
+        <ThemedFill />
         <Text style={styles.submitButtonText}>
           {goal ? 'Update Goal' : 'Create Goal'}
         </Text>
@@ -241,7 +186,7 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   scrollView: {
     flex: 1,
   },
@@ -262,6 +207,7 @@ const styles = StyleSheet.create({
 
   // Emoji
   emojiScrollArea: {
+    flexGrow: 0, // a horizontal ScrollView otherwise stretches to fill the sheet's spare height
     marginHorizontal: -20, // Negative margin to allow full-width bleeding during scrolling
     paddingHorizontal: 20, // Padding to start/end points aligned with other content
     marginBottom: 18,
@@ -277,12 +223,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.background,
   },
   emojiItemSelected: {
-    backgroundColor: '#DCFCE7', // Light green
+    backgroundColor: COLORS.soft,
     borderWidth: 2,
-    borderColor: '#16A34A',
+    borderColor: COLORS.text,
   },
   emojiText: {
     fontSize: 20,
@@ -301,40 +247,6 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     paddingHorizontal: 16,
     paddingVertical: 13,
-  },
-
-  // Deadline
-  deadlineRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 6,
-  },
-  deadlineChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.card,
-  },
-  deadlineChipActive: {
-    backgroundColor: '#1E293B',
-    borderColor: '#1E293B',
-  },
-  deadlineChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  deadlineChipTextActive: {
-    color: '#FFFFFF',
-  },
-  targetDateText: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginBottom: 18,
-    marginTop: 2,
   },
 
   // Color
@@ -369,6 +281,7 @@ const styles = StyleSheet.create({
 
   // Submit
   submitButton: {
+    overflow: 'hidden',
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: 'center',
@@ -381,4 +294,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-});
+}));

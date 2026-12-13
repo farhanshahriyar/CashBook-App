@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text } from './Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { ErrorBoundaryProps } from 'expo-router';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
 
 /**
  * Shown by Expo Router's ErrorBoundary when a screen throws while rendering.
@@ -30,7 +31,7 @@ export function ScreenErrorFallback({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -49,7 +50,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: '700', color: COLORS.text, marginBottom: 8 },
   body: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 21 },
-  detail: { fontSize: 12, color: '#94A3B8', textAlign: 'center', marginTop: 12 },
+  detail: { fontSize: 12, color: COLORS.muted, textAlign: 'center', marginTop: 12 },
   button: {
     marginTop: 28,
     flexDirection: 'row',
@@ -61,4 +62,4 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-});
+}));

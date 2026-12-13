@@ -8,21 +8,37 @@ export type FontFamily =
   | 'Montserrat'
   | 'Poppins'
   | 'Lato'
-  | 'Raleway';
+  | 'Raleway'
+  | 'Lora'
+  | 'Merriweather'
+  | 'PlayfairDisplay'
+  | 'Gelasio'
+  | 'Tinos';
 
 export interface FontOption {
   key: FontFamily;
   label: string;
+  /** Sans (modern, clean) or serif (classic, bookish). */
+  group: 'sans' | 'serif';
+  /** Shown under the name, e.g. which classic font it matches. */
+  note?: string;
 }
 
 export const FONT_OPTIONS: FontOption[] = [
-  { key: 'Inter', label: 'Inter' },
-  { key: 'Roboto', label: 'Roboto' },
-  { key: 'OpenSans', label: 'Open Sans' },
-  { key: 'Montserrat', label: 'Montserrat' },
-  { key: 'Poppins', label: 'Poppins' },
-  { key: 'Lato', label: 'Lato' },
-  { key: 'Raleway', label: 'Raleway' },
+  { key: 'Inter', label: 'Inter', group: 'sans' },
+  { key: 'Roboto', label: 'Roboto', group: 'sans' },
+  { key: 'OpenSans', label: 'Open Sans', group: 'sans' },
+  { key: 'Montserrat', label: 'Montserrat', group: 'sans' },
+  { key: 'Poppins', label: 'Poppins', group: 'sans' },
+  { key: 'Lato', label: 'Lato', group: 'sans' },
+  { key: 'Raleway', label: 'Raleway', group: 'sans' },
+  // Serif fonts. Georgia and Times New Roman are licensed fonts that Android phones
+  // don't have, so the app ships their free, same-shape twins (Gelasio and Tinos).
+  { key: 'Gelasio', label: 'Georgia', group: 'serif', note: 'Gelasio, made to match Georgia' },
+  { key: 'Tinos', label: 'Times New Roman', group: 'serif', note: 'Tinos, made to match Times New Roman' },
+  { key: 'Lora', label: 'Lora', group: 'serif' },
+  { key: 'Merriweather', label: 'Merriweather', group: 'serif' },
+  { key: 'PlayfairDisplay', label: 'Playfair Display', group: 'serif' },
 ];
 
 // Maps each font family + weight to the correct loaded font name
@@ -103,6 +119,61 @@ export const FONT_WEIGHT_MAPS: Record<FontFamily, Record<string, string>> = {
     'bold': 'Raleway-Bold',
     '800': 'Raleway-ExtraBold',
     '900': 'Raleway-Black',
+  },
+  Lora: {
+    '300': 'Lora-Regular',
+    '400': 'Lora-Regular',
+    'normal': 'Lora-Regular',
+    '500': 'Lora-Medium',
+    '600': 'Lora-SemiBold',
+    '700': 'Lora-Bold',
+    'bold': 'Lora-Bold',
+    '800': 'Lora-Bold',
+    '900': 'Lora-Bold',
+  },
+  Merriweather: {
+    '300': 'Merriweather-Light',
+    '400': 'Merriweather-Regular',
+    'normal': 'Merriweather-Regular',
+    '500': 'Merriweather-Medium',
+    '600': 'Merriweather-SemiBold',
+    '700': 'Merriweather-Bold',
+    'bold': 'Merriweather-Bold',
+    '800': 'Merriweather-ExtraBold',
+    '900': 'Merriweather-Black',
+  },
+  PlayfairDisplay: {
+    '300': 'PlayfairDisplay-Regular',
+    '400': 'PlayfairDisplay-Regular',
+    'normal': 'PlayfairDisplay-Regular',
+    '500': 'PlayfairDisplay-Medium',
+    '600': 'PlayfairDisplay-SemiBold',
+    '700': 'PlayfairDisplay-Bold',
+    'bold': 'PlayfairDisplay-Bold',
+    '800': 'PlayfairDisplay-ExtraBold',
+    '900': 'PlayfairDisplay-Black',
+  },
+  Gelasio: {
+    '300': 'Gelasio-Regular',
+    '400': 'Gelasio-Regular',
+    'normal': 'Gelasio-Regular',
+    '500': 'Gelasio-Medium',
+    '600': 'Gelasio-SemiBold',
+    '700': 'Gelasio-Bold',
+    'bold': 'Gelasio-Bold',
+    '800': 'Gelasio-Bold',
+    '900': 'Gelasio-Bold',
+  },
+  Tinos: {
+    '300': 'Tinos-Regular',
+    '400': 'Tinos-Regular',
+    'normal': 'Tinos-Regular',
+    '500': 'Tinos-Regular',
+    '600': 'Tinos-Bold',
+    '700': 'Tinos-Bold',
+    'bold': 'Tinos-Bold',
+    '800': 'Tinos-Bold',
+    '900': 'Tinos-Bold',
   },
 };
 

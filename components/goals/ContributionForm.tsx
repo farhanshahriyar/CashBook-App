@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, TextInput } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../ui/Typography';
+import { COLORS, themed } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
+import { ThemedFill } from '../ui/ThemedFill';
 
 interface ContributionFormProps {
   goal: Goal;
@@ -78,13 +80,14 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
         disabled={!isValid}
         activeOpacity={0.8}
       >
+        <ThemedFill />
         <Text style={styles.submitButtonText}>Add Funds</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingBottom: 32,
@@ -94,10 +97,10 @@ const styles = StyleSheet.create({
   goalInfo: {
     marginBottom: 24,
     padding: 16,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.background,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: COLORS.soft,
   },
   goalHeaderRow: {
     flexDirection: 'row',
@@ -127,29 +130,29 @@ const styles = StyleSheet.create({
   goalTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.text,
     marginBottom: 4,
   },
   goalProgressText: {
     fontSize: 13,
-    color: '#64748B',
+    color: COLORS.textSecondary,
   },
   progressBarContainer: {
     height: 6,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: COLORS.track,
     borderRadius: 3,
     marginBottom: 8,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#16A34A',
+    backgroundColor: COLORS.primary,
     borderRadius: 3,
   },
   remainingText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#16A34A',
+    color: COLORS.textSecondary,
     textAlign: 'right',
   },
 
@@ -185,7 +188,8 @@ const styles = StyleSheet.create({
 
   // Submit Button
   submitButton: {
-    backgroundColor: '#16A34A',
+    overflow: 'hidden',
+    backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',
@@ -198,4 +202,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-});
+}));

@@ -24,7 +24,6 @@ import {
   type Debt,
 } from '../lib/planner';
 import { getLocalDateString, getMonthKey } from '../lib/format';
-import { scheduleBillReminder, cancelBillReminder } from '../lib/notifications';
 import { useFinance } from './FinanceContext';
 
 export type BillInput = Omit<Bill, 'id' | 'isActive' | 'lastPaidDate' | 'anchorDay'>;
@@ -38,7 +37,6 @@ interface PlannerContextType {
   /** Budget progress for the current month, computed from transactions. */
   budgetStatuses: BudgetStatus[];
   refreshPlanner: () => Promise<void>;
-  resyncBillReminders: () => Promise<void>;
   setBudget: (category: string, monthlyLimit: number) => Promise<void>;
   removeBudget: (category: string) => Promise<void>;
   addBill: (input: BillInput) => Promise<void>;
@@ -53,16 +51,6 @@ interface PlannerContextType {
 }
 
 const PlannerContext = createContext<PlannerContextType | null>(null);
-
-/** Reminder scheduling must never block or break saving data. */
-async function syncBillReminder(bill: Bill): Promise<void> {
-  try {
-    if (bill.isActive && bill.remind) await scheduleBillReminder(bill);
-    else await cancelBillReminder(bill.id);
-  } catch (err) {
-    console.warn('Bill reminder scheduling failed:', err);
-  }
-}
 
 export function PlannerProvider({ children }: { children: React.ReactNode }) {
   const { transactions, refresh: refreshFinance } = useFinance();
@@ -88,12 +76,6 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     refreshPlanner();
   }, [refreshPlanner]);
 
-  /** Re-schedules every bill reminder from the database (used after a backup restore). */
-  const resyncBillReminders = useCallback(async () => {
-    const all = await getAllBills();
-    for (const bill of all) await syncBillReminder(bill);
-  }, []);
-
   const budgetStatuses = useMemo(
     () => computeBudgetStatuses(budgets, transactions, getMonthKey()),
     [budgets, transactions]
@@ -111,8 +93,7 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
 
   const addBill = useCallback(async (input: BillInput) => {
     const anchorDay = Number(input.dueDate.split('-')[2]);
-    const created = await insertBill({ ...input, anchorDay, isActive: 1, lastPaidDate: null });
-    await syncBillReminder(created);
+    await insertBill({ ...input, anchorDay, isActive: 1, lastPaidDate: null });
     await refreshPlanner();
   }, [refreshPlanner]);
 
@@ -120,13 +101,11 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
     // Editing the due date re-anchors monthly/yearly repeats to the new day.
     const updated = { ...bill, anchorDay: Number(bill.dueDate.split('-')[2]) };
     await updateBill(updated);
-    await syncBillReminder(updated);
     await refreshPlanner();
   }, [refreshPlanner]);
 
   const removeBill = useCallback(async (id: string) => {
     await deleteBill(id);
-    await cancelBillReminder(id).catch(() => undefined);
     await refreshPlanner();
   }, [refreshPlanner]);
 
@@ -140,7 +119,6 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
       note: `${bill.title}\nBill payment`,
       date: today,
     });
-    await syncBillReminder(updated);
     await Promise.all([refreshPlanner(), refreshFinance()]);
   }, [refreshPlanner, refreshFinance]);
 
@@ -179,7 +157,6 @@ export function PlannerProvider({ children }: { children: React.ReactNode }) {
         loading,
         budgetStatuses,
         refreshPlanner,
-        resyncBillReminders,
         setBudget,
         removeBudget,
         addBill,

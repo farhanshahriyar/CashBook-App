@@ -83,6 +83,10 @@ except sqlite3.IntegrityError:
 check('bills reject an unknown frequency', ok)
 db.execute("INSERT INTO bills (id,title,amount,category,dueDate,anchorDay,frequency) VALUES ('b1','Rent',15000,'Housing','2026-12-05',5,'monthly')")
 check('bill defaults: remind=1, isActive=1', db.execute("SELECT remind,isActive,lastPaidDate FROM bills WHERE id='b1'").fetchone() == (1,1,None))
+# The reminder window (days before due) is stored in the existing remind column: no schema change
+db.execute("UPDATE bills SET remind=7 WHERE id='b1'")
+check('bill remind column stores a reminder window (7 days)', db.execute("SELECT remind FROM bills WHERE id='b1'").fetchone()[0] == 7)
+db.execute("UPDATE bills SET remind=1 WHERE id='b1'")
 
 # 6. Debt repayment is clamped and rounded
 db.execute("INSERT INTO debts (id,person,direction,amount,date) VALUES ('d1','Rafi','lent',1000,'2026-12-01')")

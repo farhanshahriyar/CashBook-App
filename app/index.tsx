@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/ui/Typography';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useUser } from '../contexts/UserContext';
 import tw from '../lib/tw';
+import { ThemedFill } from '../components/ui/ThemedFill';
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -30,7 +32,8 @@ export default function SplashScreen() {
   }, [timerDone, isLoading, hasCompletedOnboarding, router]);
 
   return (
-    <View style={tw`flex-1 bg-[#16A34A] justify-center items-center`}>
+    <View style={tw`flex-1 bg-[#18181B] justify-center items-center overflow-hidden`}>
+      <ThemedFill />
       <StatusBar style="light" hidden />
       <Text style={tw`text-white text-5xl font-black tracking-widest`}>CashBook</Text>
     </View>

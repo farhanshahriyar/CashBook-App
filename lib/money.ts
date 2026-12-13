@@ -53,7 +53,10 @@ export function amountError(input: string): string | null {
 export function formatTaka(amount: number): string {
   const value = roundMoney(Math.abs(amount));
   const decimals = Number.isInteger(value) ? 0 : 2;
-  const body = value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  // Plain string grouping instead of toLocaleString: same output, but Intl is slow
+  // (it dominated building a 20,000-row PDF statement) and varies between JS engines.
+  const [whole, fraction] = value.toFixed(decimals).split('.');
+  const body = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '');
   return (amount < 0 && value !== 0 ? '-' : '') + '৳' + body;
 }
 

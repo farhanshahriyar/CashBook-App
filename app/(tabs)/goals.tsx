@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
   ScrollView,
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import { Text } from '../../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,9 @@ import { ContributionForm } from '../../components/goals/ContributionForm';
 import type { Goal } from '../../lib/db/queries';
 import { formatCurrency } from '../../lib/format';
 import tw from '../../lib/tw';
+import { useTheme } from '../../contexts/ThemeContext';
+import { ThemedFill } from '../../components/ui/ThemedFill';
+import { statusBarStyle, COLORS } from '../../lib/constants';
 
 enum ModalMode {
   NONE,
@@ -26,6 +29,7 @@ enum ModalMode {
 
 export default function GoalsScreen() {
   const { goals, addGoal, editGoal, removeGoal, contributeGoal } = useFinance();
+  const { accent } = useTheme();
   const [mode, setMode] = useState<ModalMode>(ModalMode.NONE);
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
 
@@ -100,37 +104,39 @@ export default function GoalsScreen() {
     : 'Add Contribution';
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-[#F8FAFC]`}>
-      <StatusBar style="dark" />
+    <SafeAreaView style={tw`flex-1 bg-page`}>
+      <StatusBar style={statusBarStyle()} />
 
       {/* Header */}
       <View style={tw`px-5 pt-4 pb-1`}>
         <View style={tw`flex-row justify-between items-center`}>
-          <Text style={tw`text-3xl font-bold text-slate-900`}>Saving Goals</Text>
+          <Text style={tw`text-3xl font-bold text-zinc-900`}>Saving Goals</Text>
           <TouchableOpacity
             onPress={openCreate}
-            style={tw`w-10 h-10 bg-green-100 rounded-full items-center justify-center`}
+            style={tw`w-10 h-10 bg-card border border-zinc-200 rounded-full items-center justify-center`}
+            accessibilityLabel="New goal"
           >
-            <Ionicons name="add" size={24} color="#16A34A" />
+            <Ionicons name="add" size={22} color={accent} />
           </TouchableOpacity>
         </View>
-        <Text style={tw`text-slate-500 text-sm mt-1`}>{goals.length} active {goals.length === 1 ? 'goal' : 'goals'}</Text>
+        <Text style={tw`text-zinc-500 text-sm mt-1`}>{goals.length} active {goals.length === 1 ? 'goal' : 'goals'}</Text>
       </View>
 
       {goals.length === 0 ? (
         /* Empty State */
         <View style={tw`flex-1 items-center justify-center px-10`}>
-          <View style={tw`w-16 h-16 bg-slate-100 rounded-full items-center justify-center mb-5`}>
-            <Ionicons name="flag-outline" size={28} color="#94A3B8" />
+          <View style={tw`w-16 h-16 bg-zinc-100 rounded-full items-center justify-center mb-5`}>
+            <Ionicons name="flag-outline" size={28} color={COLORS.muted} />
           </View>
-          <Text style={tw`text-xl font-bold text-slate-900 mb-2`}>No saving goals yet</Text>
-          <Text style={tw`text-slate-500 text-center text-sm mb-6`}>
+          <Text style={tw`text-xl font-bold text-zinc-900 mb-2`}>No saving goals yet</Text>
+          <Text style={tw`text-zinc-500 text-center text-sm mb-6`}>
             Set a goal to start saving
           </Text>
           <TouchableOpacity
             onPress={openCreate}
-            style={tw`bg-[#16A34A] px-8 py-3.5 rounded-full`}
+            style={tw`px-8 py-3.5 rounded-full overflow-hidden`}
           >
+            <ThemedFill />
             <Text style={tw`text-white font-bold text-base`}>Create First Goal</Text>
           </TouchableOpacity>
         </View>
@@ -141,21 +147,21 @@ export default function GoalsScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Total Summary Card */}
-          <View style={tw`bg-white rounded-[24px] p-6 shadow-sm mb-6 border border-slate-50`}>
-            <Text style={tw`text-slate-500 text-[15px] mb-2 font-medium`}>Total Saved</Text>
+          <View style={tw`bg-card rounded-[24px] p-6 mb-6 border border-zinc-100`}>
+            <Text style={tw`text-zinc-500 text-[15px] mb-2 font-medium`}>Total Saved</Text>
             <View style={tw`flex-row items-baseline mb-5`}>
-              <Text style={tw`text-[38px] font-black text-slate-900 tracking-tight`}>{formatCurrency(totalSaved)}</Text>
-              <Text style={tw`text-xl text-slate-500 font-medium ml-2`}>/ {formatCurrency(totalTarget)}</Text>
+              <Text style={tw`text-[38px] font-black text-zinc-900 tracking-tight`}>{formatCurrency(totalSaved)}</Text>
+              <Text style={tw`text-xl text-zinc-500 font-medium ml-2`}>/ {formatCurrency(totalTarget)}</Text>
             </View>
-            <View style={tw`w-full bg-[#f1f5f9] h-2.5 rounded-full mb-3 overflow-hidden`}>
+            <View style={tw`w-full bg-soft h-2.5 rounded-full mb-3 overflow-hidden`}>
               <View
                 style={[
-                  tw`h-full bg-slate-800 rounded-full`,
-                  { width: `${Math.min(totalTarget > 0 ? (totalSaved / totalTarget) * 100 : 0, 100)}%` },
+                  tw`h-full rounded-full`,
+                  { backgroundColor: accent, width: `${Math.min(totalTarget > 0 ? (totalSaved / totalTarget) * 100 : 0, 100)}%` },
                 ]}
               />
             </View>
-            <Text style={tw`text-slate-500 text-[13.5px] font-medium`}>
+            <Text style={tw`text-zinc-500 text-[13.5px] font-medium`}>
               {totalTarget > 0 ? ((totalSaved / totalTarget) * 100).toFixed(0) : 0}% of all goals reached
             </Text>
           </View>
@@ -164,10 +170,10 @@ export default function GoalsScreen() {
           {goals.map((goal) => {
             const progress = goal.targetAmount > 0 ? (goal.savedAmount / goal.targetAmount) * 100 : 0;
             const remaining = Math.max(goal.targetAmount - goal.savedAmount, 0);
-            const goalColor = goal.color || '#16A34A';
+            const goalColor = goal.color || accent;
 
             return (
-              <View key={goal.id} style={tw`bg-white rounded-[24px] p-5 mb-4 border border-slate-50 shadow-sm`}>
+              <View key={goal.id} style={tw`bg-card rounded-[24px] p-5 mb-4 border border-zinc-100`}>
                 {/* Card Header */}
                 <View style={tw`flex-row items-start justify-between mb-5`}>
                   <View style={tw`flex-row items-center flex-1`}>
@@ -175,18 +181,18 @@ export default function GoalsScreen() {
                       <Text style={tw`text-[22px]`}>{goal.emoji || '🎯'}</Text>
                     </View>
                     <View style={tw`ml-3 flex-1`}>
-                      <Text style={tw`text-[17px] font-bold text-slate-900 mb-[2px]`}>{goal.title}</Text>
-                      <Text style={tw`text-[13px] font-medium text-slate-500`}>Ongoing target</Text>
+                      <Text style={tw`text-[17px] font-bold text-zinc-900 mb-[2px]`}>{goal.title}</Text>
+                      <Text style={tw`text-[13px] font-medium text-zinc-500`}>Ongoing target</Text>
                     </View>
                   </View>
 
                   {/* Edit & Delete Actions */}
                   <View style={tw`flex-row gap-3 ml-2 pt-1`}>
                     <TouchableOpacity onPress={() => openEdit(goal)}>
-                      <Ionicons name="pencil-outline" size={20} color="#94A3B8" />
+                      <Ionicons name="pencil-outline" size={20} color={COLORS.muted} />
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => confirmDelete(goal)}>
-                      <Ionicons name="trash-outline" size={20} color="#94A3B8" />
+                      <Ionicons name="trash-outline" size={20} color={COLORS.muted} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -194,14 +200,14 @@ export default function GoalsScreen() {
                 {/* Progress Details */}
                 <View style={tw`flex-row justify-between items-baseline mb-3`}>
                   <View style={tw`flex-row items-baseline`}>
-                    <Text style={tw`text-[24px] font-bold text-slate-900 tracking-tight`}>{formatCurrency(goal.savedAmount)}</Text>
-                    <Text style={tw`text-[15px] font-medium text-slate-400 ml-1.5`}>/ {formatCurrency(goal.targetAmount)}</Text>
+                    <Text style={tw`text-[24px] font-bold text-zinc-900 tracking-tight`}>{formatCurrency(goal.savedAmount)}</Text>
+                    <Text style={tw`text-[15px] font-medium text-zinc-400 ml-1.5`}>/ {formatCurrency(goal.targetAmount)}</Text>
                   </View>
                   <Text style={[tw`text-[16px] font-extrabold`, { color: goalColor }]}>{progress.toFixed(0)}%</Text>
                 </View>
 
                 {/* Progress Bar */}
-                <View style={tw`w-full bg-[#f1f5f9] h-2.5 rounded-full mb-4 overflow-hidden`}>
+                <View style={tw`w-full bg-soft h-2.5 rounded-full mb-4 overflow-hidden`}>
                   <View
                     style={[
                       tw`h-full rounded-full`,
@@ -212,7 +218,7 @@ export default function GoalsScreen() {
 
                 {/* Footer */}
                 <View style={tw`flex-row justify-between items-center`}>
-                  <Text style={tw`text-[14px] text-slate-400 font-medium`}>
+                  <Text style={tw`text-[14px] text-zinc-400 font-medium`}>
                     {formatCurrency(remaining)} to go
                   </Text>
                   {remaining > 0 ? (

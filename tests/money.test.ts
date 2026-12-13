@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountError, escapeHtml, MAX_AMOUNT, parseAmount, roundMoney } from '../lib/money';
+import { amountError, escapeHtml, formatTaka, MAX_AMOUNT, parseAmount, roundMoney } from '../lib/money';
 
 test('parseAmount accepts plain, decimal and grouped numbers', () => {
   assert.equal(parseAmount('1500'), 1500);
@@ -48,4 +48,12 @@ test('escapeHtml neutralises markup', () => {
   assert.equal(escapeHtml("Tom & Jerry's"), 'Tom &amp; Jerry&#39;s');
   assert.equal(escapeHtml(null), '');
   assert.equal(escapeHtml(42), '42');
+});
+
+test('formatTaka groups thousands without Intl', () => {
+  assert.equal(formatTaka(1234567.891), '৳1,234,567.89');
+  assert.equal(formatTaka(-1000), '-৳1,000');
+  assert.equal(formatTaka(0.1 + 0.2), '৳0.30');
+  assert.equal(formatTaka(-0.001), '৳0');
+  assert.equal(formatTaka(999), '৳999');
 });

@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, Dimensions, ScrollView, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { View, Image, TouchableOpacity, Dimensions, ScrollView, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
+import { Text } from '../../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import tw from '../../lib/tw';
-import { COLORS } from '../../lib/constants';
+import { COLORS, statusBarStyle } from '../../lib/constants';
 
 const { width, height } = Dimensions.get('window');
 
@@ -38,8 +39,8 @@ export default function WelcomeScreen() {
   }, [activeIndex]);
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-white`}>
-      <StatusBar style="dark" />
+    <SafeAreaView style={tw`flex-1 bg-card`}>
+      <StatusBar style={statusBarStyle()} />
       <View style={tw`flex-1 justify-between pb-8`}>
         {/* Top Image Section (Swipeable Carousel) */}
         <View style={tw`pt-10`}>
@@ -65,10 +66,10 @@ export default function WelcomeScreen() {
 
         {/* Text content */}
         <View style={tw`px-8 items-center`}>
-          <Text style={tw`text-2xl font-extrabold text-center text-slate-900 mb-4`}>
+          <Text style={tw`text-2xl font-extrabold text-center text-zinc-900 mb-4`}>
             Manage your finances {'\n'} with ease
           </Text>
-          <Text style={tw`text-base text-slate-500 text-center leading-relaxed mb-6 px-2`}>
+          <Text style={tw`text-base text-zinc-500 text-center leading-relaxed mb-6 px-2`}>
             Empower your financial journey with simple, intuitive tools. Track expenses, monitor income, and achieve your goals with confidence.
           </Text>
 
@@ -79,7 +80,7 @@ export default function WelcomeScreen() {
                 key={index}
                 style={[
                   tw`w-2 h-2 rounded-full`,
-                  activeIndex === index ? tw`bg-[#16A34A]` : tw`bg-slate-200`
+                  activeIndex === index ? tw`bg-ink` : tw`bg-zinc-200`
                 ]}
               />
             ))}
@@ -89,7 +90,7 @@ export default function WelcomeScreen() {
         {/* Action Buttons */}
         <View style={tw`px-6 w-full gap-4`}>
           <TouchableOpacity
-            style={tw`w-full bg-[#16A34A] py-4 rounded-xl shadow-sm`}
+            style={tw`w-full bg-ink py-4 rounded-2xl`}
             activeOpacity={0.8}
             onPress={() => router.push('/onboarding/profile')}
           >
@@ -97,11 +98,11 @@ export default function WelcomeScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={tw`w-full bg-[#F3F4F6] py-4 rounded-xl`}
+            style={tw`w-full bg-zinc-100 py-4 rounded-2xl`}
             activeOpacity={0.8}
             onPress={() => router.push('/onboarding/profile')}
           >
-            <Text style={tw`text-center text-slate-900 font-bold text-lg`}>Sign up</Text>
+            <Text style={tw`text-center text-zinc-900 font-bold text-lg`}>Sign up</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -1,19 +1,19 @@
 import React, { forwardRef } from 'react';
 import {
-  TextInput,
-  Text,
   View,
   StyleSheet,
   TextInputProps,
+  type TextInput as RNTextInput,
 } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { TextInput, Text } from './Typography';
+import { COLORS, themed } from '../../lib/constants';
 
 interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
 }
 
-export const Input = forwardRef<TextInput, InputProps>(
+export const Input = forwardRef<RNTextInput, InputProps>(
   function Input({ label, error, style, ...props }, ref) {
     return (
       <View style={styles.container}>
@@ -34,7 +34,7 @@ export const Input = forwardRef<TextInput, InputProps>(
   }
 );
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     marginBottom: 16,
   },
@@ -62,4 +62,4 @@ const styles = StyleSheet.create({
     color: COLORS.expense,
     marginTop: 4,
   },
-});
+}));

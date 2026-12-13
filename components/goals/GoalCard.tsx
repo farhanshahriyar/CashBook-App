@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, Alert } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { View, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { Text } from '../ui/Typography';
+import { COLORS, themed } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
 import { Button } from '../ui/Button';
 import type { Goal } from '../../lib/db/queries';
@@ -96,7 +97,7 @@ export function GoalCard({ goal, onContribute, onEdit, onDelete }: GoalCardProps
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
@@ -176,4 +177,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.income,
   },
-});
+}));

@@ -11,5 +11,5 @@
     "rootDir": "..",
     "outDir": "../.test-build"
   },
-  "include": ["./**/*.ts", "../lib/money.ts", "../lib/planner.ts", "../lib/format.ts", "../lib/report.ts", "../lib/backup.ts"]
+  "include": ["./**/*.ts", "../lib/money.ts", "../lib/planner.ts", "../lib/format.ts", "../lib/report.ts", "../lib/backup.ts", "../lib/theme.ts", "../lib/reminders.ts", "../lib/charts.ts", "../lib/palette.ts"]
 }

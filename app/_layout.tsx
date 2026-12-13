@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet as RNStyleSheet } from 'react-native';
+import { View } from 'react-native';
+import { setAppFontWeightMap } from '../components/ui/Typography';
 import { Stack, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FinanceProvider } from '../contexts/FinanceContext';
@@ -9,6 +10,7 @@ import { FontProvider, useFont, FONT_WEIGHT_MAPS } from '../contexts/FontContext
 import { NotificationProvider } from '../contexts/NotificationContext';
 import { PlannerProvider } from '../contexts/PlannerContext';
 import { LockScreen } from '../components/ui/LockScreen';
+import { ReminderSync } from '../components/ReminderSync';
 import { COLORS } from '../lib/constants';
 import { ScreenErrorFallback } from '../components/ui/ScreenErrorFallback';
 import type { ErrorBoundaryProps } from 'expo-router';
@@ -79,59 +81,43 @@ import { Raleway_800ExtraBold } from '@expo-google-fonts/raleway/800ExtraBold';
 import { Raleway_900Black } from '@expo-google-fonts/raleway/900Black';
 
 import * as SplashScreen from 'expo-splash-screen';
+// Lora
+import { Lora_400Regular } from '@expo-google-fonts/lora/400Regular';
+import { Lora_500Medium } from '@expo-google-fonts/lora/500Medium';
+import { Lora_600SemiBold } from '@expo-google-fonts/lora/600SemiBold';
+import { Lora_700Bold } from '@expo-google-fonts/lora/700Bold';
+// Merriweather
+import { Merriweather_300Light } from '@expo-google-fonts/merriweather/300Light';
+import { Merriweather_400Regular } from '@expo-google-fonts/merriweather/400Regular';
+import { Merriweather_500Medium } from '@expo-google-fonts/merriweather/500Medium';
+import { Merriweather_600SemiBold } from '@expo-google-fonts/merriweather/600SemiBold';
+import { Merriweather_700Bold } from '@expo-google-fonts/merriweather/700Bold';
+import { Merriweather_800ExtraBold } from '@expo-google-fonts/merriweather/800ExtraBold';
+import { Merriweather_900Black } from '@expo-google-fonts/merriweather/900Black';
+// PlayfairDisplay
+import { PlayfairDisplay_400Regular } from '@expo-google-fonts/playfair-display/400Regular';
+import { PlayfairDisplay_500Medium } from '@expo-google-fonts/playfair-display/500Medium';
+import { PlayfairDisplay_600SemiBold } from '@expo-google-fonts/playfair-display/600SemiBold';
+import { PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display/700Bold';
+import { PlayfairDisplay_800ExtraBold } from '@expo-google-fonts/playfair-display/800ExtraBold';
+import { PlayfairDisplay_900Black } from '@expo-google-fonts/playfair-display/900Black';
+// Gelasio
+import { Gelasio_400Regular } from '@expo-google-fonts/gelasio/400Regular';
+import { Gelasio_500Medium } from '@expo-google-fonts/gelasio/500Medium';
+import { Gelasio_600SemiBold } from '@expo-google-fonts/gelasio/600SemiBold';
+import { Gelasio_700Bold } from '@expo-google-fonts/gelasio/700Bold';
+// Tinos
+import { Tinos_400Regular } from '@expo-google-fonts/tinos/400Regular';
+import { Tinos_700Bold } from '@expo-google-fonts/tinos/700Bold';
+import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
+import { applyScheme } from '../lib/constants';
 
 // Prevent auto-hiding the splash screen so we can wait for fonts
 SplashScreen.preventAutoHideAsync();
 
-// Override default Text/TextInput rendering to use the selected font
-// Store original renderers ONCE at module level
-const originalTextRender = (Text as any).render;
-const originalInputRender = (TextInput as any).render;
-
-// This will hold the current weight map
-let currentWeightMap: Record<string, string> = FONT_WEIGHT_MAPS['Inter']; // default
-
-// Patched render function for Text
-const patchedTextRender = function (this: any, ...args: any[]) {
-  const origin = originalTextRender.call(this, ...args);
-  const rawStyle = origin.props?.style;
-  const flat = RNStyleSheet.flatten(rawStyle) || {};
-  const weight = flat.fontWeight || '400';
-  const resolvedFont = currentWeightMap[weight] || currentWeightMap['400'];
-
-  return {
-    ...origin,
-    props: {
-      ...origin.props,
-      style: [{ fontFamily: resolvedFont }, rawStyle],
-    },
-  };
-};
-
-// Patched render function for TextInput
-const patchedInputRender = function (this: any, ...args: any[]) {
-  const origin = originalInputRender.call(this, ...args);
-  const rawStyle = origin.props?.style;
-  const flat = RNStyleSheet.flatten(rawStyle) || {};
-  const weight = flat.fontWeight || '400';
-  const resolvedFont = currentWeightMap[weight] || currentWeightMap['400'];
-
-  return {
-    ...origin,
-    props: {
-      ...origin.props,
-      style: [{ fontFamily: resolvedFont }, rawStyle],
-    },
-  };
-};
-
-// Apply the patches once
-(Text as any).render = patchedTextRender;
-(TextInput as any).render = patchedInputRender;
-
-function applyGlobalFont(weightMap: Record<string, string>) {
-  currentWeightMap = weightMap;
-}
+// Every screen imports Text/TextInput from components/ui/Typography, which applies the
+// selected font (Inter by default) at the right weight. The old global patch of
+// Text.render stopped working on React Native 0.81, where Text is a plain function.
 
 function AppContent() {
   const { isLocked } = useAppLock();
@@ -141,9 +127,11 @@ function AppContent() {
   // Update weight map synchronously during render so the key-forced remount
   // picks up the new font immediately (useEffect runs AFTER render, too late)
   const weightMap = FONT_WEIGHT_MAPS[selectedFont];
-  if (weightMap && currentWeightMap !== weightMap) {
-    currentWeightMap = weightMap;
-  }
+  if (weightMap) setAppFontWeightMap(weightMap);
+
+  // Same for light/dark: swap the palette before anything below renders
+  const { scheme } = useTheme();
+  applyScheme(scheme);
 
   // Don't show lock screen when on the splash screen (index) or onboarding
   const isSplashRoot = (segments as string[]).length === 0 || segments[0] === 'index';
@@ -154,14 +142,15 @@ function AppContent() {
   // key={selectedFont} forces React to fully unmount + remount the tree
   // so every Text/TextInput picks up the new font immediately
   return (
-    <View key={selectedFont} style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+    <View key={`${selectedFont}-${scheme}`} style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: COLORS.background } }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'slide_from_right' }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="budgets" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="bills" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="debts" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="appearance" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="+not-found" />
       </Stack>
       {showLock && (
@@ -225,6 +214,34 @@ export default function RootLayout() {
     'Raleway-Bold': Raleway_700Bold,
     'Raleway-ExtraBold': Raleway_800ExtraBold,
     'Raleway-Black': Raleway_900Black,
+    // Lora
+    'Lora-Regular': Lora_400Regular,
+    'Lora-Medium': Lora_500Medium,
+    'Lora-SemiBold': Lora_600SemiBold,
+    'Lora-Bold': Lora_700Bold,
+    // Merriweather
+    'Merriweather-Light': Merriweather_300Light,
+    'Merriweather-Regular': Merriweather_400Regular,
+    'Merriweather-Medium': Merriweather_500Medium,
+    'Merriweather-SemiBold': Merriweather_600SemiBold,
+    'Merriweather-Bold': Merriweather_700Bold,
+    'Merriweather-ExtraBold': Merriweather_800ExtraBold,
+    'Merriweather-Black': Merriweather_900Black,
+    // PlayfairDisplay
+    'PlayfairDisplay-Regular': PlayfairDisplay_400Regular,
+    'PlayfairDisplay-Medium': PlayfairDisplay_500Medium,
+    'PlayfairDisplay-SemiBold': PlayfairDisplay_600SemiBold,
+    'PlayfairDisplay-Bold': PlayfairDisplay_700Bold,
+    'PlayfairDisplay-ExtraBold': PlayfairDisplay_800ExtraBold,
+    'PlayfairDisplay-Black': PlayfairDisplay_900Black,
+    // Gelasio
+    'Gelasio-Regular': Gelasio_400Regular,
+    'Gelasio-Medium': Gelasio_500Medium,
+    'Gelasio-SemiBold': Gelasio_600SemiBold,
+    'Gelasio-Bold': Gelasio_700Bold,
+    // Tinos
+    'Tinos-Regular': Tinos_400Regular,
+    'Tinos-Bold': Tinos_700Bold,
   });
 
   useEffect(() => {
@@ -239,12 +256,14 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <ThemeProvider>
       <AppLockProvider>
         <NotificationProvider>
           <FontProvider>
             <UserProvider>
               <FinanceProvider>
                 <PlannerProvider>
+                  <ReminderSync />
                   <AppContent />
                 </PlannerProvider>
               </FinanceProvider>
@@ -252,6 +271,7 @@ export default function RootLayout() {
           </FontProvider>
         </NotificationProvider>
       </AppLockProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

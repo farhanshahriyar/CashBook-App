@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, Alert } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { View, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { Text } from '../ui/Typography';
+import { COLORS, themed, isDark } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
 import type { Transaction } from '../../lib/db/queries';
 
@@ -11,18 +12,18 @@ interface TransactionItemProps {
 }
 
 // Simple map to match category string to an emoji and background color
-const iconMap: Record<string, { emoji: string; color: string }> = {
-  Food: { emoji: '☕', color: '#FEF3C7' },
-  Transport: { emoji: '🚗', color: '#DBEAFE' },
-  Shopping: { emoji: '🛍️', color: '#F3E8FF' },
-  Bills: { emoji: '📄', color: '#FCE7F3' },
-  Entertainment: { emoji: '🎬', color: '#FFEDD5' },
-  Health: { emoji: '🏥', color: '#E0F2FE' },
-  Education: { emoji: '📚', color: '#DCFCE7' },
-  Salary: { emoji: '💰', color: '#DCFCE7' },
-  Freelance: { emoji: '💻', color: '#F3E8FF' },
-  Other: { emoji: '📦', color: '#F1F5F9' },
-};
+const iconMap: Record<string, { emoji: string; color: string }> = themed(() => ({
+  Food: { emoji: '☕', color: isDark() ? COLORS.soft : '#FEF3C7' },
+  Transport: { emoji: '🚗', color: isDark() ? COLORS.soft : '#DBEAFE' },
+  Shopping: { emoji: '🛍️', color: isDark() ? COLORS.soft : '#F3E8FF' },
+  Bills: { emoji: '📄', color: isDark() ? COLORS.soft : '#FCE7F3' },
+  Entertainment: { emoji: '🎬', color: isDark() ? COLORS.soft : '#FFEDD5' },
+  Health: { emoji: '🏥', color: isDark() ? COLORS.soft : '#E0F2FE' },
+  Education: { emoji: '📚', color: isDark() ? COLORS.soft : '#DCFCE7' },
+  Salary: { emoji: '💰', color: isDark() ? COLORS.soft : '#DCFCE7' },
+  Freelance: { emoji: '💻', color: isDark() ? COLORS.soft : '#F3E8FF' },
+  Other: { emoji: '📦', color: isDark() ? COLORS.soft : COLORS.soft },
+}));
 
 export function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps) {
   const handleDelete = () => {
@@ -78,7 +79,7 @@ export function TransactionItem({ transaction, onEdit, onDelete }: TransactionIt
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -113,4 +114,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-});
+}));

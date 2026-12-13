@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { Text } from '../components/ui/Typography';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,20 +9,22 @@ import { usePlanner } from '../contexts/PlannerContext';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { AppModal } from '../components/ui/Modal';
 import { TextField, PrimaryButton, ProgressBar } from '../components/ui/FormBits';
-import { CATEGORY_COLORS, CATEGORY_ICONS, COLORS, TRANSACTION_CATEGORIES } from '../lib/constants';
+import { CATEGORY_ICONS, COLORS, TRANSACTION_CATEGORIES, themed, isDark, statusBarStyle } from '../lib/constants';
 import { formatCurrency, formatMonth, getLocalDateString, getMonthKey } from '../lib/format';
 import { amountError, parseAmount, roundMoney } from '../lib/money';
 import { spendingByCategory, type BudgetState } from '../lib/planner';
+import { useTheme } from '../contexts/ThemeContext';
 
-const STATE_COLOR: Record<BudgetState, string> = {
+const STATE_COLOR: Record<BudgetState, string> = themed(() => ({
   ok: COLORS.primary,
-  warning: '#D97706',
+  warning: COLORS.warn,
   over: COLORS.expense,
-};
+}));
 
 export default function BudgetsScreen() {
   const { transactions } = useFinance();
   const { budgetStatuses, setBudget, removeBudget } = usePlanner();
+  const { accent } = useTheme();
   const [editing, setEditing] = useState<string | null>(null);
   const [limitText, setLimitText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -85,7 +88,7 @@ export default function BudgetsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle()} />
       <ScreenHeader title="Budgets" subtitle={formatMonth(getLocalDateString())} />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -96,7 +99,7 @@ export default function BudgetsScreen() {
             <Text style={styles.summaryValue}>{formatCurrency(totalSpent)}</Text>
             <Text style={styles.summaryOf}> / {formatCurrency(totalLimit)}</Text>
           </View>
-          <ProgressBar percent={totalPct} color={totalPct > 100 ? COLORS.expense : totalPct >= 80 ? '#D97706' : COLORS.primary} height={10} />
+          <ProgressBar percent={totalPct} color={totalPct > 100 ? COLORS.expense : totalPct >= 80 ? COLORS.warn : accent} height={10} />
           <Text style={styles.summaryHint}>
             {budgetStatuses.length === 0
               ? 'Set a monthly limit for a category below to start.'
@@ -113,8 +116,8 @@ export default function BudgetsScreen() {
           return (
             <TouchableOpacity key={b.category} style={styles.card} onPress={() => openEditor(b.category)} activeOpacity={0.8} accessibilityLabel={`${b.category} budget`}>
               <View style={styles.cardTop}>
-                <View style={[styles.catIcon, { backgroundColor: (CATEGORY_COLORS[b.category] || '#64748B') + '1A' }]}>
-                  <Ionicons name={(CATEGORY_ICONS[b.category] || 'pricetag-outline') as any} size={20} color={CATEGORY_COLORS[b.category] || '#64748B'} />
+                <View style={styles.catIcon}>
+                  <Ionicons name={(CATEGORY_ICONS[b.category] || 'pricetag-outline') as any} size={20} color={COLORS.text} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.catName}>{b.category}</Text>
@@ -145,14 +148,14 @@ export default function BudgetsScreen() {
               activeOpacity={0.7}
               accessibilityLabel={`Set budget for ${c}`}
             >
-              <View style={[styles.catIconSm, { backgroundColor: (CATEGORY_COLORS[c] || '#64748B') + '1A' }]}>
-                <Ionicons name={(CATEGORY_ICONS[c] || 'pricetag-outline') as any} size={16} color={CATEGORY_COLORS[c] || '#64748B'} />
+              <View style={styles.catIconSm}>
+                <Ionicons name={(CATEGORY_ICONS[c] || 'pricetag-outline') as any} size={16} color={COLORS.text} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.listName}>{c}</Text>
                 <Text style={styles.catSub}>{formatCurrency(spent[c] ?? 0)} spent this month</Text>
               </View>
-              <Text style={styles.setLink}>Set limit</Text>
+              <Text style={[styles.setLink, { color: accent }]}>Set limit</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -173,7 +176,7 @@ export default function BudgetsScreen() {
               error={limitMessage}
               autoFocus
             />
-            <Text style={styles.formNote}>You'll get a notification at 80% and when you go over.</Text>
+            <Text style={styles.formNote}>Your daily reminder mentions it once you pass 80% and if you go over.</Text>
             <PrimaryButton title="Save Budget" onPress={save} disabled={parsedLimit === null} loading={saving} />
             {budgeted.has(editing) && (
               <TouchableOpacity onPress={remove} style={styles.removeBtn}>
@@ -188,7 +191,7 @@ export default function BudgetsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { paddingHorizontal: 20, paddingBottom: 48 },
   summary: {
@@ -196,7 +199,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: COLORS.border,
     marginBottom: 8,
   },
   summaryLabel: { fontSize: 14, color: COLORS.textSecondary, fontWeight: '500', marginBottom: 6 },
@@ -210,20 +213,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: COLORS.border,
     marginBottom: 12,
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  catIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  catIconSm: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  catIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.soft, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  catIconSm: { width: 34, height: 34, borderRadius: 17, backgroundColor: COLORS.soft, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   catName: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   catSub: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2 },
   pill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
   pillText: { fontSize: 13, fontWeight: '800' },
   remaining: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 8, fontWeight: '500' },
-  listCard: { backgroundColor: COLORS.card, borderRadius: 20, paddingHorizontal: 16, borderWidth: 1, borderColor: '#F1F5F9' },
+  listCard: { backgroundColor: COLORS.card, borderRadius: 20, paddingHorizontal: 16, borderWidth: 1, borderColor: COLORS.border },
   listRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  listBorder: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  listBorder: { borderBottomWidth: 1, borderBottomColor: COLORS.soft },
   listName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   setLink: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
   form: { paddingHorizontal: 20 },
@@ -231,4 +234,4 @@ const styles = StyleSheet.create({
   formNote: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: -8, marginBottom: 20 },
   removeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, marginTop: 8 },
   removeText: { fontSize: 15, fontWeight: '700', color: COLORS.expense },
-});
+}));

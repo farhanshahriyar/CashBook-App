@@ -45,7 +45,24 @@ test('accepts v1 backups (older app versions) and v2 backups', () => {
 });
 
 test('rejects backups from a newer app version', () => {
-  assert.throws(() => validateBackup({ ...v2(), version: 3 }), /newer version/);
+  assert.throws(() => validateBackup({ ...v2(), version: 4 }), /newer version/);
+});
+
+test('accepts v3 backups with theme and reminder time', () => {
+  const b = { ...v2(), version: 3 };
+  (b.data.preferences as any).theme = { mode: 'gradient', solid: '#18181B', gradient: ['#2563EB', '#7C3AED'] };
+  (b.data.preferences as any).reminderTime = { hour: 21, minute: 30 };
+  assert.equal(validateBackup(b).version, 3);
+});
+
+test('rejects duplicate ids and a broken profile', () => {
+  const dup = v1();
+  dup.data.transactions.push({ ...dup.data.transactions[0] });
+  assert.throws(() => validateBackup(dup), /duplicate transactions/);
+
+  const badProfile = v1();
+  (badProfile.data.preferences as any).userProfile = { fullName: 42 };
+  assert.throws(() => validateBackup(badProfile), /profile/);
 });
 
 test('rejects invalid transactions the old validator let through', () => {
