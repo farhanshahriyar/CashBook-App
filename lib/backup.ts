@@ -151,6 +151,23 @@ function removeOldBackupFiles(): void {
   }
 }
 
+/**
+ * Deletes the copies the app left in its cache: backups, PDF statements and
+ * picked files. Files the user saved or shared elsewhere are not touched.
+ */
+export function removeCachedExports(): void {
+  removeOldBackupFiles();
+  try {
+    for (const item of new Directory(Paths.cache).list()) {
+      const isStatement = item instanceof File && /^CashBook-statement-.*\.pdf$/.test(item.name);
+      const isWorkFolder = item instanceof Directory && ['Print', 'DocumentPicker'].includes(item.name);
+      if (isStatement || isWorkFolder) item.delete();
+    }
+  } catch {
+    // Best effort only
+  }
+}
+
 // ─── Read Import File ───────────────────────────────────────────────────────
 
 /**

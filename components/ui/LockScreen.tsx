@@ -29,7 +29,7 @@ export function LockScreen() {
         </Text>
 
         <TouchableOpacity
-          onPress={authenticate}
+          onPress={() => authenticate()}
           style={tw`w-full py-4 rounded-2xl flex-row justify-center items-center overflow-hidden`}
           activeOpacity={0.8}
         >

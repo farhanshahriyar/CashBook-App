@@ -5,22 +5,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import tw from '../../lib/tw';
-import { COLORS, statusBarStyle } from '../../lib/constants';
+import { COLORS, isDark, statusBarStyle } from '../../lib/constants';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
-const CAROUSEL_IMAGES = [
-  require('../../assets/carousel_image.jpg'),
-  require('../../assets/1.jpg'),
-  require('../../assets/2.jpg'),
-  require('../../assets/3.jpg'),
-  require('../../assets/4.jpg'),
-  require('../../assets/5.jpg'),
+// Screenshots with made-up data, 720 x 1080, one set for each mode
+const SLIDES = [
+  { label: 'Home with your balance', light: require('../../assets/onboarding/home-light.png'), dark: require('../../assets/onboarding/home-dark.png') },
+  { label: 'Spending chart', light: require('../../assets/onboarding/chart-light.png'), dark: require('../../assets/onboarding/chart-dark.png') },
+  { label: 'Activity list', light: require('../../assets/onboarding/activity-light.png'), dark: require('../../assets/onboarding/activity-dark.png') },
+  { label: 'Budgets', light: require('../../assets/onboarding/budgets-light.png'), dark: require('../../assets/onboarding/budgets-dark.png') },
+  { label: 'Bills', light: require('../../assets/onboarding/bills-light.png'), dark: require('../../assets/onboarding/bills-dark.png') },
+  { label: 'Saving goals', light: require('../../assets/onboarding/goals-light.png'), dark: require('../../assets/onboarding/goals-dark.png') },
 ];
 
 export default function WelcomeScreen() {
   const router = useRouter();
   const [activeIndex, setActiveIndex] = useState(0);
+  // The picture takes whatever height the text and buttons leave, so short phones fit too
+  const [areaHeight, setAreaHeight] = useState(0);
+  const shotHeight = Math.max(0, Math.min(areaHeight, width * 1.05));
   const scrollViewRef = useRef<ScrollView>(null);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -31,7 +35,7 @@ export default function WelcomeScreen() {
 
   useEffect(() => {
     let timer = setInterval(() => {
-      const nextIndex = (activeIndex + 1) % CAROUSEL_IMAGES.length;
+      const nextIndex = (activeIndex + 1) % SLIDES.length;
       scrollViewRef.current?.scrollTo({ x: nextIndex * width, animated: true });
     }, 3000);
 
@@ -43,7 +47,7 @@ export default function WelcomeScreen() {
       <StatusBar style={statusBarStyle()} />
       <View style={tw`flex-1 justify-between pb-8`}>
         {/* Top Image Section (Swipeable Carousel) */}
-        <View style={tw`pt-10`}>
+        <View style={tw`flex-1 mt-6 mb-7`} onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}>
           <ScrollView
             ref={scrollViewRef}
             horizontal
@@ -52,13 +56,25 @@ export default function WelcomeScreen() {
             onScroll={handleScroll}
             scrollEventThrottle={16}
           >
-            {CAROUSEL_IMAGES.map((img, index) => (
+            {SLIDES.map((slide, index) => (
               <View key={index} style={[{ width }, tw`items-center justify-center`]}>
-                <Image
-                  source={img}
-                  style={[tw`w-full`, { height: height * 0.45 }]}
-                  resizeMode="contain"
-                />
+                <View
+                  style={{
+                    width: shotHeight / 1.5,
+                    height: shotHeight,
+                    borderRadius: shotHeight * 0.065,
+                    borderWidth: 1,
+                    borderColor: COLORS.border,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <Image
+                    source={isDark() ? slide.dark : slide.light}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="cover"
+                    accessibilityLabel={slide.label}
+                  />
+                </View>
               </View>
             ))}
           </ScrollView>
@@ -67,15 +83,15 @@ export default function WelcomeScreen() {
         {/* Text content */}
         <View style={tw`px-8 items-center`}>
           <Text style={tw`text-2xl font-extrabold text-center text-zinc-900 mb-4`}>
-            Manage your finances {'\n'} with ease
+            Manage your finances{'\n'}with ease
           </Text>
           <Text style={tw`text-base text-zinc-500 text-center leading-relaxed mb-6 px-2`}>
             Empower your financial journey with simple, intuitive tools. Track expenses, monitor income, and achieve your goals with confidence.
           </Text>
 
           {/* Carousel dots indicator */}
-          <View style={tw`flex-row justify-center items-center mb-8 gap-2`}>
-            {CAROUSEL_IMAGES.map((_, index) => (
+          <View style={tw`flex-row justify-center items-center mb-6 gap-2`}>
+            {SLIDES.map((_, index) => (
               <View
                 key={index}
                 style={[

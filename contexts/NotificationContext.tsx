@@ -21,7 +21,7 @@ interface NotificationContextType {
   setReminderTime: (time: ReminderTime) => void;
   /** Requests notification permission if it is not already granted. */
   ensurePermission: () => Promise<boolean>;
-  /** Resets the settings in memory (after Clear All Data). */
+  /** Resets the settings in memory (after Delete Account). */
   resetNotificationState: () => void;
 }
 

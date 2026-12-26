@@ -94,7 +94,7 @@ export async function sendTestNotification(body: string): Promise<boolean> {
   return true;
 }
 
-/** Cancels every scheduled CashBook notification (used by Clear All Data). */
+/** Cancels every scheduled CashBook notification (used by Delete Account). */
 export async function cancelAllScheduledNotifications(): Promise<void> {
   if (!N) return;
   await N.cancelAllScheduledNotificationsAsync();

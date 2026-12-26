@@ -42,7 +42,7 @@ Track income and spending, set budgets, remember bills, save toward goals, and k
   </tr>
 </table>
 
-<sub>Screenshots are from v1.0.1 and use made-up demo data.</sub>
+<sub>Screenshots use made-up demo data.</sub>
 
 ## Features
 
@@ -69,7 +69,8 @@ Track income and spending, set budgets, remember bills, save toward goals, and k
 - **Works offline.** Everything is stored on the phone in SQLite. CashBook has no server, ads or analytics.
 - **App lock** with fingerprint or face, with the phone's PIN as a fallback.
 - **Backup and restore** using a JSON file that you save wherever you like.
-- **Clear All Data** removes your records, profile and settings from the app.
+- **Clear All Data** erases your records and keeps your profile and settings.
+- **Delete Account** erases everything on the phone (records, profile, picture, settings and reminders) and returns to the welcome screen.
 
 > [!IMPORTANT]
 > - Backup files are **not encrypted**. Keep them somewhere private.

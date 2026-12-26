@@ -18,7 +18,7 @@ interface AppLockState {
 }
 
 interface AppLockContextType extends AppLockState {
-  authenticate: () => Promise<boolean>;
+  authenticate: (promptMessage?: string) => Promise<boolean>;
   setBiometricEnabled: (enabled: boolean) => Promise<void>;
 }
 
@@ -40,9 +40,9 @@ export function AppLockProvider({ children }: { children: React.ReactNode }) {
     isReady: false,
   });
 
-  const authenticate = useCallback(async (): Promise<boolean> => {
+  const authenticate = useCallback(async (promptMessage = 'Unlock CashBook'): Promise<boolean> => {
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock CashBook',
+      promptMessage,
       fallbackLabel: 'Use Passcode',
       cancelLabel: 'Cancel',
       disableDeviceFallback: false, // Allow PIN/passcode fallback to prevent permanent lockout

@@ -33,13 +33,14 @@ import { CURRENCIES } from '../../lib/currency';
 import { ALL_FONT_FILES } from '../../lib/fonts';
 import { formatCurrency, getLocalDateString } from '../../lib/format';
 import { clearAllData } from '../../lib/db/queries';
-import { exportBackup, validateBackup, importBackup, readBackupFile, getLastBackupAt, CashBookBackup } from '../../lib/backup';
+import { exportBackup, validateBackup, importBackup, readBackupFile, getLastBackupAt, removeCachedExports, CashBookBackup } from '../../lib/backup';
 import { buildStatementHtml, statementPeriod, type StatementPeriodKind } from '../../lib/report';
 import { cancelAllScheduledNotifications, sendTestNotification } from '../../lib/notifications';
 import { formatReminderTime, isValidReminderTime, type ReminderTime } from '../../lib/reminders';
 import { parseTheme } from '../../lib/theme';
 import { File, Paths } from 'expo-file-system';
 import { StatementSheet } from '../../components/profile/StatementSheet';
+import { DeleteAccountSheet } from '../../components/profile/DeleteAccountSheet';
 import { ReminderTimeSheet } from '../../components/profile/ReminderTimeSheet';
 import { billStatus, sortBillsByDue, daysBetween, debtSummary } from '../../lib/planner';
 import { roundMoney } from '../../lib/money';
@@ -74,6 +75,7 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
   {
     title: 'NEW',
     items: [
+      { icon: 'person-remove-outline', title: 'Delete Account', desc: 'Erase your records, profile and settings from this phone and start over. Find it in Profile, under Data.' },
       { icon: 'bar-chart-outline', title: 'Daily and monthly spending', desc: 'Switch the Home chart to Daily or Monthly and compare with the period before.' },
       { icon: 'camera-outline', title: 'Profile picture', desc: 'Add your own photo. Tap the picture on the Profile tab.' },
       { icon: 'cash-outline', title: 'Currency', desc: 'Show amounts in Taka, Dollar, Euro, Rupee, Ruble and more. Find it in Profile.' },
@@ -88,6 +90,7 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
   {
     title: 'IMPROVED',
     items: [
+      { icon: 'images-outline', title: 'Welcome screen', desc: 'New pictures that match the current design, in light and dark.' },
       { icon: 'rocket-outline', title: 'Opens faster', desc: 'No more waiting on the opening screen.' },
       { icon: 'alarm-outline', title: 'Bill reminders', desc: 'Choose when reminding starts, from 1 day to 1 week before the due date.' },
       { icon: 'cloud-upload-outline', title: 'Backup & restore', desc: 'Safer export and import, and Profile shows when you last backed up.' },
@@ -98,6 +101,7 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
   {
     title: 'CHANGED',
     items: [
+      { icon: 'trash-outline', title: 'Clear All Data', desc: 'Now erases your records only and keeps your profile and settings.' },
       { icon: 'swap-vertical-outline', title: 'Red and green', desc: 'Spending is red and income is green everywhere, so you can tell them apart at a glance.' },
       { icon: 'apps-outline', title: 'New look', desc: 'A redesigned Profile tab and bottom bar with a quick Add button.' },
       { icon: 'flag-outline', title: 'Simpler goals', desc: 'Goals no longer ask for a deadline; just set a target and add funds.' },
@@ -108,7 +112,7 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isBiometricEnabled, setBiometricEnabled, isEnrolled } = useAppLock();
+  const { isBiometricEnabled, setBiometricEnabled, isEnrolled, authenticate } = useAppLock();
   const { balance, transactions, goals, monthlyIncome, monthlyExpense, refresh } = useFinance();
   const { profile, photo, setPhoto, removePhoto, saveProfile, clearUserData } = useUser();
   const { selectedFont, setSelectedFont } = useFont();
@@ -145,6 +149,8 @@ export default function SettingsScreen() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [importing, setImporting] = useState(false);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
@@ -162,45 +168,6 @@ export default function SettingsScreen() {
     });
   }, []);
 
-  const handleClearData = useCallback(async () => {
-    setClearing(true);
-    try {
-      // 1. Clear SQLite tables (transactions, goals, budgets, bills, lend & borrow)
-      await clearAllData();
-      await Promise.all([refresh(), refreshPlanner()]); // Sync contexts to the empty DB
-
-      // 2. BUG FIX: scheduled reminders kept firing after Clear All Data
-      await cancelAllScheduledNotifications().catch(() => undefined);
-      resetNotificationState();
-
-      // 3. Clear all AsyncStorage keys (profile, onboarding, biometric, font)
-      await AsyncStorage.clear();
-
-      // 4. Clear all in-memory contextual states
-      clearUserData();
-      await setBiometricEnabled(false);
-      // Reset font if needed (optional)
-      setSelectedFont('Inter');
-      setCurrency('BDT');
-      setHideBalance(false);
-      resetTheme();
-      setLastBackupAt(null);
-
-      // 5. Navigate back to welcome screen
-      setShowClearConfirm(false);
-      router.replace('/onboarding/welcome');
-    } catch (err) {
-      Alert.alert('Error', 'Could not clear data. Please try again.');
-    } finally {
-      setClearing(false);
-    }
-  }, [router, refresh, refreshPlanner, resetNotificationState, clearUserData, setBiometricEnabled, setSelectedFont, setCurrency, resetTheme]);
-
-  // Edit profile form state
-  const [editName, setEditName] = useState('');
-  const [editDesignation, setEditDesignation] = useState('');
-  const [editOccupation, setEditOccupation] = useState('');
-
   // Toast state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -208,6 +175,61 @@ export default function SettingsScreen() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   }, []);
+
+  // Erases the records only; the profile and settings stay
+  const handleClearData = useCallback(async () => {
+    setClearing(true);
+    try {
+      await clearAllData();
+      removeCachedExports();
+      // Reminders re-plan themselves from the now empty lists (components/ReminderSync.tsx)
+      await Promise.all([refresh(), refreshPlanner()]);
+      setShowClearConfirm(false);
+      showToast('All records were erased');
+    } catch (err) {
+      Alert.alert('Error', 'Could not clear data. Please try again.');
+    } finally {
+      setClearing(false);
+    }
+  }, [refresh, refreshPlanner, showToast]);
+
+  // Erases the records, profile, picture, settings and reminders, then starts over
+  const handleDeleteAccount = useCallback(async () => {
+    setDeletingAccount(true);
+    try {
+      // With the app lock on, only the owner can delete
+      if (isBiometricEnabled && isEnrolled && !(await authenticate('Confirm to delete your account'))) return;
+
+      await clearAllData();
+      removeCachedExports();
+      await Promise.all([refresh(), refreshPlanner()]);
+
+      // Reminders already scheduled would keep arriving after the account is gone
+      await cancelAllScheduledNotifications().catch(() => undefined);
+      resetNotificationState();
+
+      await AsyncStorage.clear();
+      clearUserData();
+      await setBiometricEnabled(false);
+      setSelectedFont('Inter');
+      setCurrency('BDT');
+      setHideBalance(false);
+      resetTheme();
+      setLastBackupAt(null);
+
+      setShowDeleteAccount(false);
+      router.replace('/onboarding/welcome');
+    } catch (err) {
+      Alert.alert('Error', 'Could not delete your account. Please try again.');
+    } finally {
+      setDeletingAccount(false);
+    }
+  }, [router, refresh, refreshPlanner, resetNotificationState, clearUserData, isBiometricEnabled, isEnrolled, authenticate, setBiometricEnabled, setSelectedFont, setCurrency, resetTheme]);
+
+  // Edit profile form state
+  const [editName, setEditName] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
+  const [editOccupation, setEditOccupation] = useState('');
 
   // ── Notification toggle handlers ──────────────────────────────────────────
   // The toggles now ask for permission themselves and report the result, so the
@@ -694,7 +716,8 @@ export default function SettingsScreen() {
                 : 'Not backed up yet')}
             {renderRow('cloud-download-outline', 'Import Backup', chevron, handlePickImportFile, false, 'Restore from a backup file')}
             {renderRow('document-text-outline', 'Statement (PDF)', chevron, () => setShowStatement(true), false, 'Pick a period and share')}
-            {renderRow('trash-outline', 'Clear All Data', chevron, () => setShowClearConfirm(true), true, undefined, true)}
+            {renderRow('trash-outline', 'Clear All Data', chevron, () => setShowClearConfirm(true), false, 'Erase records, keep your profile', true)}
+            {renderRow('person-remove-outline', 'Delete Account', chevron, () => setShowDeleteAccount(true), true, 'Erase everything and start over', true)}
           </View>
 
           {/* About */}
@@ -726,6 +749,13 @@ export default function SettingsScreen() {
         onClose={() => setShowTimeSheet(false)}
         onSave={handleSaveReminderTime}
         onTest={handleTestNotification}
+      />
+
+      <DeleteAccountSheet
+        visible={showDeleteAccount}
+        busy={deletingAccount}
+        onClose={() => setShowDeleteAccount(false)}
+        onDelete={handleDeleteAccount}
       />
 
       {/* What's New Modal */}
@@ -1014,9 +1044,9 @@ export default function SettingsScreen() {
               <View style={[styles.bsIconCircle, { backgroundColor: COLORS.expenseLight }]}>
                 <Ionicons name="warning-outline" size={32} color={COLORS.expense} />
               </View>
-              <Text style={styles.bsTitle}>Delete All Data?</Text>
+              <Text style={styles.bsTitle}>Clear All Data?</Text>
               <Text style={styles.bsDescription}>
-                This will permanently erase all your transactions, goals, budgets, bills, lend & borrow records, profile and preferences. Scheduled reminders are cancelled. This action cannot be undone.
+                This permanently erases your records. Your profile and settings stay. This cannot be undone.
               </Text>
             </View>
 
@@ -1026,13 +1056,9 @@ export default function SettingsScreen() {
                 <Ionicons name="receipt-outline" size={18} color={COLORS.expense} />
                 <Text style={styles.bsSummaryText}>{transactions.length} transaction{transactions.length !== 1 ? 's' : ''}</Text>
               </View>
-              <View style={styles.bsSummaryRow}>
+              <View style={[styles.bsSummaryRow, { marginBottom: 0 }]}>
                 <Ionicons name="flag-outline" size={18} color={COLORS.expense} />
                 <Text style={styles.bsSummaryText}>All goals, budgets, bills and lend & borrow records</Text>
-              </View>
-              <View style={[styles.bsSummaryRow, { marginBottom: 0 }]}>
-                <Ionicons name="person-outline" size={18} color={COLORS.expense} />
-                <Text style={styles.bsSummaryText}>Profile & preferences</Text>
               </View>
             </View>
 
@@ -1044,7 +1070,7 @@ export default function SettingsScreen() {
               disabled={clearing}
             >
               <Text style={styles.bsPrimaryBtnText}>
-                {clearing ? 'Deleting...' : 'Yes, Delete Everything'}
+                {clearing ? 'Clearing…' : 'Yes, Clear My Records'}
               </Text>
             </TouchableOpacity>
 
