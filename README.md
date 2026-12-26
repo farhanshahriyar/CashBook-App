@@ -218,4 +218,4 @@ Found a bug? [Open an issue](https://github.com/farhanshahriyar/CashBook-App/iss
 
 ## Author
 
-Built by [Farhan Shahriyar](https://github.com/farhanshahriyar) and [Mashrur Bin Morshed](https://github.com/MashrurBinMorshed),, with contributions from [everyone who has helped](https://github.com/farhanshahriyar/CashBook-App/graphs/contributors).
+Built by [Farhan Shahriyar](https://github.com/farhanshahriyar) and [Mashrur Bin Morshed](https://github.com/MashrurBinMorshed), with contributions from [everyone who has helped](https://github.com/farhanshahriyar/CashBook-App/graphs/contributors).
