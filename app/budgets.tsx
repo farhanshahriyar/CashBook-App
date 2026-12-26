@@ -14,6 +14,7 @@ import { formatCurrency, formatMonth, getLocalDateString, getMonthKey } from '..
 import { amountError, parseAmount, roundMoney } from '../lib/money';
 import { spendingByCategory, type BudgetState } from '../lib/planner';
 import { useTheme } from '../contexts/ThemeContext';
+import { currencyCode } from '../lib/currency';
 
 const STATE_COLOR: Record<BudgetState, string> = themed(() => ({
   ok: COLORS.primary,
@@ -168,7 +169,7 @@ export default function BudgetsScreen() {
               Spent this month: <Text style={{ fontWeight: '700', color: COLORS.text }}>{formatCurrency(spent[editing] ?? 0)}</Text>
             </Text>
             <TextField
-              label="MONTHLY LIMIT (BDT)"
+              label={`MONTHLY LIMIT (${currencyCode()})`}
               value={limitText}
               onChangeText={setLimitText}
               keyboardType="decimal-pad"

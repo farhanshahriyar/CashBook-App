@@ -22,6 +22,7 @@ import {
   type DebtDirection,
 } from '../lib/planner';
 import { useTheme } from '../contexts/ThemeContext';
+import { currencyCode } from '../lib/currency';
 
 const LENT = themed(() => badge(COLORS.income, '#DCFCE7', currentScheme()));
 const BORROWED = themed(() => badge(COLORS.expense, '#FEE2E2', currentScheme()));
@@ -86,8 +87,8 @@ export default function DebtsScreen() {
 
         <SegmentedToggle
           options={[
-            { value: 'open', label: `Open (${open.length})`, activeBg: '#FFFFFF', activeFg: COLORS.text },
-            { value: 'settled', label: `Settled (${settled.length})`, activeBg: '#FFFFFF', activeFg: COLORS.text },
+            { value: 'open', label: `Open (${open.length})`, activeBg: COLORS.card, activeFg: COLORS.text },
+            { value: 'settled', label: `Settled (${settled.length})`, activeBg: COLORS.card, activeFg: COLORS.text },
           ]}
           value={tab}
           onChange={setTab}
@@ -248,7 +249,7 @@ function DebtForm({ debt, onSubmit }: { debt?: Debt; onSubmit: (input: DebtInput
         onChange={setDirection}
       />
       <TextField label={direction === 'lent' ? 'LENT TO' : 'BORROWED FROM'} value={person} onChangeText={setPerson} placeholder="Name" maxLength={50} autoCapitalize="words" />
-      <TextField label="AMOUNT (BDT)" value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" error={amountMsg} />
+      <TextField label={`AMOUNT (${currencyCode()})`} value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" error={amountMsg} />
       <DateField label="DATE" value={date} onChange={setDate} maxDate={getLocalDateString()} />
       <DateField label="DUE DATE (OPTIONAL)" value={dueDate} onChange={setDueDate} optional placeholder="No due date" minDate={date ?? undefined} />
       {!!dueMsg && <Text style={styles.error}>{dueMsg}</Text>}
@@ -294,7 +295,7 @@ function RepayForm({ debt, onSubmit }: { debt: Debt; onSubmit: (amount: number, 
           {formatCurrency(left)} outstanding of {formatCurrency(debt.amount)}
         </Text>
       </View>
-      <TextField label="AMOUNT (BDT)" value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" error={error} />
+      <TextField label={`AMOUNT (${currencyCode()})`} value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" error={error} />
       <RecordSwitch
         value={record}
         onChange={setRecord}

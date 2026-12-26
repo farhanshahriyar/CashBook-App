@@ -6,6 +6,7 @@ import { formatCurrency } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
 import { ThemedFill } from '../ui/ThemedFill';
+import { currencyCode } from '../../lib/currency';
 
 interface ContributionFormProps {
   goal: Goal;
@@ -55,7 +56,7 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
       </View>
 
       {/* Amount Input */}
-      <Text style={styles.fieldLabel}>CONTRIBUTION AMOUNT (BDT)</Text>
+      <Text style={styles.fieldLabel}>CONTRIBUTION AMOUNT ({currencyCode()})</Text>
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.textInput}
@@ -111,7 +112,7 @@ const styles = themed(() => StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',

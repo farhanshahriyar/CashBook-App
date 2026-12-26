@@ -12,6 +12,7 @@ import { formatCurrency } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
 import { ThemedFill } from '../ui/ThemedFill';
+import { currencyCode } from '../../lib/currency';
 
 const GOAL_COLORS = [
   '#16A34A', // green
@@ -112,7 +113,7 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
       </View>
 
       {/* Target Amount */}
-      <Text style={styles.fieldLabel}>TARGET AMOUNT (BDT)</Text>
+      <Text style={styles.fieldLabel}>TARGET AMOUNT ({currencyCode()})</Text>
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.textInput}
@@ -128,7 +129,7 @@ export function GoalForm({ goal, onSubmit }: GoalFormProps) {
       {/* Starting Amount — hidden in edit mode to prevent overwriting contribution progress */}
       {!isEditing && (
         <>
-          <Text style={styles.fieldLabel}>STARTING AMOUNT (BDT)</Text>
+          <Text style={styles.fieldLabel}>STARTING AMOUNT ({currencyCode()})</Text>
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.textInput}

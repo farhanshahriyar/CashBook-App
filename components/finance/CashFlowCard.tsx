@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, ScrollView, StyleSheet, TouchableOpacity, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text } from '../ui/Typography';
 import { COLORS, themed, isDark } from '../../lib/constants';
 import { formatCurrency } from '../../lib/format';
-import type { Bill, TxLike } from '../../lib/planner';
+import { addDays, type Bill, type TxLike } from '../../lib/planner';
 import {
   compactTaka,
   dailyBalance,
+  dailyFlow,
+  monthlyFlow,
   monthKey,
   monthTitle,
   niceCeil,
@@ -17,6 +19,8 @@ import {
   shortDay,
   smoothCurve,
   weeklyFlow,
+  type FlowDay,
+  type FlowMonth,
   type FlowWeek,
 } from '../../lib/charts';
 
@@ -27,6 +31,7 @@ import {
 const SERIES = themed(() => ({ in: isDark() ? '#22C55E' : '#15803D', out: '#F87171' }));
 const PLOT_H = 132;
 const AXIS_W = 34;
+const DAY_W = 34;
 
 type View_ = 'flow' | 'balance';
 
@@ -37,7 +42,7 @@ interface Props {
   accent: string;
 }
 
-/** Home card with two charts: money in/out per week, and the running balance. */
+/** Home card with two charts: money in/out per week, day or month, and the running balance. */
 export function CashFlowCard({ transactions, bills, today, accent }: Props) {
   const thisMonth = monthKey(today);
   const firstMonth = useMemo(() => {
@@ -48,26 +53,37 @@ export function CashFlowCard({ transactions, bills, today, accent }: Props) {
 
   const [view, setView] = useState<View_>('flow');
   const [month, setMonth] = useState(thisMonth);
+  const [period, setPeriod] = useState<'week' | 'day' | 'month'>('week');
   const shown = month > thisMonth ? thisMonth : month;
+
+  // The monthly chart shows a whole year, so the arrows then move by year
+  const byYear = view === 'flow' && period === 'month';
+  const year = Number(shown.slice(0, 4));
+  const atStart = byYear ? shown.slice(0, 4) <= firstMonth.slice(0, 4) : shown <= firstMonth;
+  const atEnd = byYear ? shown.slice(0, 4) >= thisMonth.slice(0, 4) : shown >= thisMonth;
+  const step = (delta: number) => {
+    const next = shiftMonth(shown, byYear ? delta * 12 : delta);
+    setMonth(next < firstMonth ? firstMonth : next);
+  };
 
   return (
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.monthNav}>
           <TouchableOpacity
-            onPress={() => setMonth(shiftMonth(shown, -1))}
-            disabled={shown <= firstMonth}
-            style={[styles.navBtn, shown <= firstMonth && styles.navOff]}
-            accessibilityLabel="Previous month"
+            onPress={() => step(-1)}
+            disabled={atStart}
+            style={[styles.navBtn, atStart && styles.navOff]}
+            accessibilityLabel={byYear ? 'Previous year' : 'Previous month'}
           >
             <Ionicons name="chevron-back" size={16} color={COLORS.text} />
           </TouchableOpacity>
-          <Text style={styles.monthText}>{monthTitle(shown)}</Text>
+          <Text style={styles.monthText}>{byYear ? year : monthTitle(shown)}</Text>
           <TouchableOpacity
-            onPress={() => setMonth(shiftMonth(shown, 1))}
-            disabled={shown >= thisMonth}
-            style={[styles.navBtn, shown >= thisMonth && styles.navOff]}
-            accessibilityLabel="Next month"
+            onPress={() => step(1)}
+            disabled={atEnd}
+            style={[styles.navBtn, atEnd && styles.navOff]}
+            accessibilityLabel={byYear ? 'Next year' : 'Next month'}
           >
             <Ionicons name="chevron-forward" size={16} color={COLORS.text} />
           </TouchableOpacity>
@@ -87,8 +103,30 @@ export function CashFlowCard({ transactions, bills, today, accent }: Props) {
         </View>
       </View>
 
+      {view === 'flow' && (
+        <View style={[styles.segment, styles.periodRow]}>
+          {(['week', 'day', 'month'] as const).map((p) => (
+            <TouchableOpacity
+              key={p}
+              style={[styles.segBtn, styles.periodBtn, period === p && styles.segOn]}
+              onPress={() => setPeriod(p)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: period === p }}
+            >
+              <Text style={[styles.segText, period === p && styles.segTextOn]}>{p === 'week' ? 'Weekly' : p === 'day' ? 'Daily' : 'Monthly'}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
       {view === 'flow' ? (
-        <FlowChart key={shown} weeks={weeklyFlow(transactions, bills, shown, today)} />
+        period === 'week' ? (
+          <FlowChart key={shown} bars={weeklyFlow(transactions, bills, shown, today).map(weekBar)} />
+        ) : period === 'month' ? (
+          <FlowChart key={year} bars={monthlyFlow(transactions, bills, year, today).map(monthBar)} narrow />
+        ) : (
+          <DailyChart key={shown} days={dailyFlow(transactions, bills, shown, today)} />
+        )
       ) : (
         <BalanceChart key={shown} transactions={transactions} month={shown} today={today} accent={accent} />
       )}
@@ -96,24 +134,57 @@ export function CashFlowCard({ transactions, bills, today, accent }: Props) {
   );
 }
 
-// ─── Weekly in / out bars ────────────────────────────────────────────────────
+// ─── Weekly and monthly in / out bars ────────────────────────────────────────
 
-function FlowChart({ weeks }: { weeks: FlowWeek[] }) {
-  const defaultIdx = Math.max(0, weeks.findIndex((w) => w.isCurrent) >= 0 ? weeks.findIndex((w) => w.isCurrent) : weeks.length - 1);
-  const [sel, setSel] = useState(defaultIdx);
-  const max = niceCeil(Math.max(1, ...weeks.map((w) => Math.max(w.income, w.expense + w.upcoming))));
-  const hasData = weeks.some((w) => w.income || w.expense || w.upcoming);
-  const hasUpcoming = weeks.some((w) => w.upcoming > 0);
-  const w = weeks[sel];
+interface FlowBar {
+  key: string;
+  label: string; // under the bar
+  title: string; // above the chart when selected
+  name: string; // for screen readers
+  income: number;
+  expense: number;
+  upcoming: number;
+  isCurrent: boolean;
+  /** Spending of the period before, when it should be compared. */
+  compare?: { prevExpense: number; other: string };
+}
+
+const weekBar = (w: FlowWeek): FlowBar => ({
+  ...w,
+  key: w.start,
+  title: `${shortDay(w.start)} – ${shortDay(w.end).split(' ')[1]}${w.isCurrent ? '  ·  This week' : ''}`,
+  name: `${shortDay(w.start)} to ${shortDay(w.end)}`,
+});
+
+const monthBar = (m: FlowMonth): FlowBar => ({
+  ...m,
+  label: monthTitle(m.key).slice(0, 3),
+  title: `${monthTitle(m.key)}${m.isCurrent ? '  ·  So far' : ''}`,
+  name: monthTitle(m.key),
+  compare: m.isFuture
+    ? undefined
+    : { prevExpense: m.prevExpense, other: m.isCurrent ? 'last month' : monthTitle(shiftMonth(m.key, -1)).split(' ')[0] },
+});
+
+function FlowChart({ bars, narrow }: { bars: FlowBar[]; narrow?: boolean }) {
+  // The current period, else the last one with anything in it
+  let startIdx = bars.findIndex((b) => b.isCurrent);
+  if (startIdx < 0) {
+    startIdx = bars.length - 1;
+    while (startIdx > 0 && !bars[startIdx].income && !bars[startIdx].expense) startIdx--;
+  }
+  const [sel, setSel] = useState(startIdx);
+  const max = niceCeil(Math.max(1, ...bars.map((b) => Math.max(b.income, b.expense + b.upcoming))));
+  const hasData = bars.some((b) => b.income || b.expense || b.upcoming);
+  const hasUpcoming = bars.some((b) => b.upcoming > 0);
+  const w = bars[sel];
   const h = (v: number) => (v <= 0 ? 0 : Math.max(3, (v / max) * PLOT_H));
+  const barW = narrow ? 8 : 12;
 
   return (
     <View>
       <View style={styles.readout}>
-        <Text style={styles.readTitle}>
-          {shortDay(w.start)} – {shortDay(w.end).split(' ')[1]}
-          {w.isCurrent ? '  ·  This week' : ''}
-        </Text>
+        <Text style={styles.readTitle}>{w.title}</Text>
         <View style={styles.readRow}>
           <Text style={styles.readValue}>
             <Text style={styles.readLabel}>In </Text>{formatCurrency(w.income)}
@@ -127,6 +198,7 @@ function FlowChart({ weeks }: { weeks: FlowWeek[] }) {
             </Text>
           )}
         </View>
+        {w.compare && <SpendComparison expense={w.expense} {...w.compare} />}
       </View>
 
       <View style={styles.plotRow}>
@@ -136,22 +208,22 @@ function FlowChart({ weeks }: { weeks: FlowWeek[] }) {
             <View style={[styles.grid, { top: 0 }]} />
             <View style={[styles.grid, { top: PLOT_H / 2 }]} />
             <View style={styles.baseline} />
-            {weeks.map((wk, i) => (
+            {bars.map((wk, i) => (
               <TouchableOpacity
-                key={wk.start}
-                style={[styles.col, i === sel && styles.colOn]}
+                key={wk.key}
+                style={[styles.col, i === sel && styles.colOn, narrow && { gap: 1 }]}
                 activeOpacity={0.8}
                 onPress={() => setSel(i)}
-                accessibilityLabel={`${shortDay(wk.start)} to ${shortDay(wk.end)}: in ${formatCurrency(wk.income)}, out ${formatCurrency(wk.expense)}${wk.upcoming ? `, bills due ${formatCurrency(wk.upcoming)}` : ''}`}
+                accessibilityLabel={`${wk.name}: in ${formatCurrency(wk.income)}, out ${formatCurrency(wk.expense)}${wk.upcoming ? `, bills due ${formatCurrency(wk.upcoming)}` : ''}`}
               >
-                <View style={[styles.bar, { height: h(wk.income), backgroundColor: SERIES.in }]} />
+                <View style={[styles.bar, { width: barW, height: h(wk.income), backgroundColor: SERIES.in }]} />
                 <View style={styles.stack}>
-                  {wk.upcoming > 0 && <Hatch height={h(wk.upcoming)} color={SERIES.out} roundTop />}
+                  {wk.upcoming > 0 && <Hatch height={h(wk.upcoming)} width={barW} color={SERIES.out} roundTop />}
                   {wk.upcoming > 0 && wk.expense > 0 && <View style={{ height: 2 }} />}
                   <View
                     style={[
                       styles.bar,
-                      { height: h(wk.expense), backgroundColor: SERIES.out },
+                      { width: barW, height: h(wk.expense), backgroundColor: SERIES.out },
                       wk.upcoming > 0 && { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
                     ]}
                   />
@@ -160,10 +232,124 @@ function FlowChart({ weeks }: { weeks: FlowWeek[] }) {
             ))}
           </View>
           <View style={styles.xRow}>
-            {weeks.map((wk, i) => (
-              <Text key={wk.start} style={[styles.xText, (wk.isCurrent || i === sel) && styles.xTextOn]}>{wk.label}</Text>
+            {bars.map((wk, i) => (
+              <Text key={wk.key} numberOfLines={1} style={[styles.xText, narrow && { fontSize: 9 }, (wk.isCurrent || i === sel) && styles.xTextOn]}>{wk.label}</Text>
             ))}
           </View>
+        </View>
+      </View>
+
+      {!hasData && <Text style={styles.empty}>Nothing recorded in this {narrow ? 'year' : 'month'}.</Text>}
+
+      <View style={styles.legend}>
+        <LegendDot color={SERIES.in} label="Money in" />
+        <LegendDot color={SERIES.out} label="Money out" />
+        {hasUpcoming && (
+          <View style={styles.legendItem}>
+            <Hatch height={10} width={10} color={SERIES.out} />
+            <Text style={styles.legendText}>Bills due</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+// ─── Daily in / out bars, compared with the day before ──────────────────────
+
+function DailyChart({ days }: { days: FlowDay[] }) {
+  // Today if this is the current month, else the last day that has anything
+  const todayIdx = days.findIndex((d) => d.isToday);
+  let lastActive = days.length - 1;
+  while (lastActive > 0 && !days[lastActive].income && !days[lastActive].expense) lastActive--;
+  const startIdx = todayIdx >= 0 ? todayIdx : lastActive || days.length - 1;
+  const [sel, setSel] = useState(startIdx);
+  const scroller = useRef<ScrollView>(null);
+  const scrolled = useRef(false);
+  const viewW = useRef(0);
+
+  const max = niceCeil(Math.max(1, ...days.map((d) => Math.max(d.income, d.expense + d.upcoming))));
+  const hasData = days.some((d) => d.income || d.expense || d.upcoming);
+  const hasUpcoming = days.some((d) => d.upcoming > 0);
+  const d = days[sel];
+  const h = (v: number) => (v <= 0 ? 0 : Math.max(3, (v / max) * PLOT_H));
+
+  // Open with the chosen day near the right edge, two days of what follows beside it
+  const showStart = () => {
+    if (scrolled.current || !viewW.current) return;
+    scrolled.current = true;
+    scroller.current?.scrollTo({ x: Math.max(0, (startIdx + 3) * DAY_W - viewW.current), animated: false });
+  };
+
+  return (
+    <View>
+      <View style={styles.readout}>
+        <Text style={styles.readTitle}>
+          {shortDay(d.date)}
+          {d.isToday ? '  ·  Today' : ''}
+        </Text>
+        <View style={styles.readRow}>
+          <Text style={styles.readValue}>
+            <Text style={styles.readLabel}>In </Text>{formatCurrency(d.income)}
+          </Text>
+          <Text style={styles.readValue}>
+            <Text style={styles.readLabel}>Out </Text>{formatCurrency(d.expense)}
+          </Text>
+          {d.upcoming > 0 && (
+            <Text style={styles.readValue}>
+              <Text style={styles.readLabel}>Bills due </Text>{formatCurrency(d.upcoming)}
+            </Text>
+          )}
+        </View>
+        {!d.isFuture && (
+          <SpendComparison expense={d.expense} prevExpense={d.prevExpense} other={d.isToday ? 'yesterday' : shortDay(addDays(d.date, -1))} />
+        )}
+      </View>
+
+      <View style={styles.plotRow}>
+        <Axis labels={[[compactTaka(max), 0], [compactTaka(max / 2), PLOT_H / 2], ['0', PLOT_H]]} />
+        <View style={{ flex: 1 }}>
+          <View style={[styles.grid, { top: 0 }]} />
+          <View style={[styles.grid, { top: PLOT_H / 2 }]} />
+          <ScrollView
+            ref={scroller}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            onLayout={(e: LayoutChangeEvent) => {
+              viewW.current = e.nativeEvent.layout.width;
+              showStart();
+            }}
+            onContentSizeChange={showStart}
+          >
+            <View>
+              <View style={[styles.plot, { height: PLOT_H }]}>
+                <View style={styles.baseline} />
+                {days.map((day, i) => (
+                  <TouchableOpacity
+                    key={day.date}
+                    style={[styles.col, styles.dayCol, i === sel && styles.colOn]}
+                    activeOpacity={0.8}
+                    onPress={() => setSel(i)}
+                    accessibilityLabel={`${shortDay(day.date)}: in ${formatCurrency(day.income)}, out ${formatCurrency(day.expense)}${day.upcoming ? `, bills due ${formatCurrency(day.upcoming)}` : ''}`}
+                  >
+                    <View style={[styles.bar, styles.dayBar, { height: h(day.income), backgroundColor: SERIES.in }]} />
+                    <View style={styles.stack}>
+                      {day.upcoming > 0 && <Hatch height={h(day.upcoming)} width={10} color={SERIES.out} roundTop />}
+                      {day.upcoming > 0 && day.expense > 0 && <View style={{ height: 2 }} />}
+                      <View style={[styles.bar, styles.dayBar, { height: h(day.expense), backgroundColor: SERIES.out }]} />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={styles.xRow}>
+                {days.map((day, i) => (
+                  <Text key={day.date} style={[styles.xText, styles.dayText, (day.isToday || i === sel) && styles.xTextOn]}>
+                    {Number(day.date.slice(8))}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          </ScrollView>
         </View>
       </View>
 
@@ -179,6 +365,27 @@ function FlowChart({ weeks }: { weeks: FlowWeek[] }) {
           </View>
         )}
       </View>
+      <Text style={styles.hint}>Swipe to see other days, tap one to compare</Text>
+    </View>
+  );
+}
+
+/** "↑ 500 more than yesterday". Spending less is the good (green) direction. */
+function SpendComparison({ expense, prevExpense, other }: { expense: number; prevExpense: number; other: string }) {
+  const diff = roundTwo(expense - prevExpense);
+  const tone = diff === 0 ? COLORS.textSecondary : diff > 0 ? COLORS.expense : COLORS.income;
+  const percent = diff !== 0 && prevExpense > 0 ? ` (${Math.round((Math.abs(diff) / prevExpense) * 100)}%)` : '';
+  return (
+    <View style={styles.compare}>
+      <View style={[styles.changePill, { backgroundColor: diff === 0 ? COLORS.soft : diff > 0 ? COLORS.expenseLight : COLORS.incomeLight }]}>
+        {diff !== 0 && <Ionicons name={diff > 0 ? 'arrow-up' : 'arrow-down'} size={11} color={tone} />}
+        <Text style={[styles.changeText, { color: tone }]}>
+          {diff === 0 ? 'Same spending' : `${formatCurrency(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}${percent}`}
+        </Text>
+      </View>
+      <Text style={styles.readLabel}>
+        {diff === 0 ? 'as' : 'than'} {other} ({formatCurrency(prevExpense)})
+      </Text>
     </View>
   );
 }
@@ -466,6 +673,12 @@ const styles = themed(() => StyleSheet.create({
   stack: { justifyContent: 'flex-end' },
   bar: { width: 12, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
 
+  periodRow: { alignSelf: 'flex-start', marginBottom: 12 },
+  periodBtn: { paddingHorizontal: 14 },
+  dayCol: { flex: undefined, width: DAY_W },
+  dayBar: { width: 10 },
+  dayText: { flex: undefined, width: DAY_W },
+  compare: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, marginTop: 6 },
   xRow: { flexDirection: 'row', marginTop: 6 },
   xRowAbs: { height: 18, marginTop: 6, position: 'relative' },
   xAbs: { position: 'absolute', flex: undefined, textAlign: 'left' },

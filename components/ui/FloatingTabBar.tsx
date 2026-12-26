@@ -11,6 +11,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { AppModal } from './Modal';
 import { ThemedFill } from './ThemedFill';
 import { TransactionForm } from '../finance/TransactionForm';
+import { AvatarContent } from '../profile/Avatar';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -75,7 +76,7 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
           <View style={[styles.avatarRing, focused && { borderColor: accent }]}>
             <View style={styles.avatar}>
               <ThemedFill />
-              <Text style={styles.avatarText}>{initial}</Text>
+              <AvatarContent initials={initial} textStyle={styles.avatarText} />
             </View>
           </View>
         )}

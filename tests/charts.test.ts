@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactTaka, dailyBalance, niceCeil, niceDomain, shiftMonth, smoothCurve, weeklyFlow } from '../lib/charts';
+import { compactTaka, dailyBalance, dailyFlow, monthlyFlow, niceCeil, niceDomain, shiftMonth, smoothCurve, weeklyFlow } from '../lib/charts';
 import type { Bill, TxLike } from '../lib/planner';
 
 const tx = (date: string, type: 'income' | 'expense', amount: number): TxLike => ({ date, type, amount, category: 'Other' });
@@ -62,4 +62,37 @@ test('smoothCurve passes through the data and never overshoots', () => {
   for (const q of c) assert.ok(q.y >= -1e-9 && q.y <= 40 + 1e-9, `overshoot at ${q.x}: ${q.y}`);
   // flat stretches stay flat
   assert.ok(c.filter((q) => q.x <= 10).every((q) => Math.abs(q.y - 10) < 1e-9));
+});
+
+test('dailyFlow gives every day and the day before it, across months', () => {
+  const days = dailyFlow(
+    [tx('2026-11-30', 'expense', 300), tx('2026-12-01', 'expense', 100), tx('2026-12-01', 'expense', 20), tx('2026-12-02', 'income', 500)],
+    [bill({})],
+    '2026-12',
+    '2026-12-13',
+  );
+  assert.equal(days.length, 31);
+  assert.equal(days[0].expense, 120);
+  assert.equal(days[0].prevExpense, 300); // Nov 30
+  assert.equal(days[1].expense, 0);
+  assert.equal(days[1].income, 500);
+  assert.equal(days[1].prevExpense, 120);
+  assert.equal(days[19].upcoming, 1000); // rent on Dec 20
+  assert.ok(days[12].isToday && !days[12].isFuture && days[13].isFuture);
+});
+
+test('monthlyFlow totals each month and remembers the month before, across years', () => {
+  const months = monthlyFlow(
+    [tx('2025-12-15', 'expense', 900), tx('2026-01-02', 'expense', 100), tx('2026-01-30', 'expense', 50), tx('2026-12-09', 'income', 500)],
+    [bill({})],
+    2026,
+    '2026-12-13',
+  );
+  assert.equal(months.length, 12);
+  assert.equal(months[0].expense, 150);
+  assert.equal(months[0].prevExpense, 900); // December 2025
+  assert.equal(months[1].prevExpense, 150);
+  assert.equal(months[11].income, 500);
+  assert.equal(months[11].upcoming, 1000);
+  assert.ok(months[11].isCurrent && !months[11].isFuture);
 });

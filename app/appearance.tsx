@@ -11,6 +11,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { COLORS, themed, statusBarStyle } from '../lib/constants';
 import { SCHEME_OPTIONS } from '../lib/palette';
 import { CUSTOM_SWATCHES, GRADIENT_PRESETS, SOLID_PRESETS, normalizeHex, readable, type ThemeMode } from '../lib/theme';
+import { formatTaka } from '../lib/money';
 
 const SEGMENTS: { mode: ThemeMode; label: string }[] = [
   { mode: 'solid', label: 'Solid' },
@@ -75,7 +76,7 @@ export default function AppearanceScreen() {
           <View style={styles.preview}>
             <ThemedFill />
             <Text style={styles.previewLabel}>Preview</Text>
-            <Text style={styles.previewValue}>৳12,500</Text>
+            <Text style={styles.previewValue}>{formatTaka(12500)}</Text>
           </View>
 
           {/* Solid / Gradient */}

@@ -225,3 +225,82 @@ export function smoothCurve(pts: { x: number; y: number }[], every = 3): { x: nu
   out.push(pts[n - 1]);
   return out;
 }
+
+export interface FlowDay {
+  date: string;
+  income: number;
+  expense: number;
+  /** Active bills still to be paid on this day (from today on). */
+  upcoming: number;
+  /** Money spent the day before, also across a month boundary. */
+  prevExpense: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+/** Every day of the month with what came in and went out, for the daily chart. */
+export function dailyFlow(transactions: TxLike[], bills: Bill[], month: string, today: string): FlowDay[] {
+  const { first, last, days } = monthBounds(month);
+  const income = new Map<string, number>();
+  const expense = new Map<string, number>();
+  for (const tx of transactions) {
+    const map = tx.type === 'income' ? income : expense;
+    map.set(tx.date, (map.get(tx.date) ?? 0) + tx.amount);
+  }
+  const upcoming = new Map<string, number>();
+  for (const bill of bills) {
+    for (const due of billDueDates(bill, today, last)) upcoming.set(due, (upcoming.get(due) ?? 0) + bill.amount);
+  }
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDays(first, i);
+    return {
+      date,
+      income: roundMoney(income.get(date) ?? 0),
+      expense: roundMoney(expense.get(date) ?? 0),
+      upcoming: roundMoney(upcoming.get(date) ?? 0),
+      prevExpense: roundMoney(expense.get(addDays(date, -1)) ?? 0),
+      isToday: date === today,
+      isFuture: date > today,
+    };
+  });
+}
+
+export interface FlowMonth {
+  key: string; // "2026-12"
+  income: number;
+  expense: number;
+  /** Active bills still to be paid in this month (from today on). */
+  upcoming: number;
+  /** Money spent the month before, also across a year boundary. */
+  prevExpense: number;
+  isCurrent: boolean;
+  isFuture: boolean;
+}
+
+/** January to December of one year, for the monthly chart. */
+export function monthlyFlow(transactions: TxLike[], bills: Bill[], year: number, today: string): FlowMonth[] {
+  const income = new Map<string, number>();
+  const expense = new Map<string, number>();
+  for (const tx of transactions) {
+    const map = tx.type === 'income' ? income : expense;
+    map.set(monthKey(tx.date), (map.get(monthKey(tx.date)) ?? 0) + tx.amount);
+  }
+  const upcoming = new Map<string, number>();
+  for (const bill of bills) {
+    for (const due of billDueDates(bill, today, `${year}-12-31`)) {
+      upcoming.set(monthKey(due), (upcoming.get(monthKey(due)) ?? 0) + bill.amount);
+    }
+  }
+  return Array.from({ length: 12 }, (_, i) => {
+    const key = `${year}-${String(i + 1).padStart(2, '0')}`;
+    return {
+      key,
+      income: roundMoney(income.get(key) ?? 0),
+      expense: roundMoney(expense.get(key) ?? 0),
+      upcoming: roundMoney(upcoming.get(key) ?? 0),
+      prevExpense: roundMoney(expense.get(shiftMonth(key, -1)) ?? 0),
+      isCurrent: key === monthKey(today),
+      isFuture: key > monthKey(today),
+    };
+  });
+}

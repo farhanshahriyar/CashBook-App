@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Font from 'expo-font';
+import { FONT_FILES } from '../lib/fonts';
 
 export type FontFamily =
   | 'Inter'
@@ -196,6 +198,7 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
       try {
         const stored = await AsyncStorage.getItem(FONT_STORAGE_KEY);
         if (stored && FONT_OPTIONS.some((f) => f.key === stored)) {
+          await Font.loadAsync(FONT_FILES[stored as FontFamily]);
           setFont(stored as FontFamily);
         }
       } catch (error) {
@@ -209,6 +212,7 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedFont = useCallback(async (font: FontFamily) => {
     try {
+      await Font.loadAsync(FONT_FILES[font]);
       await AsyncStorage.setItem(FONT_STORAGE_KEY, font);
       setFont(font);
     } catch (error) {

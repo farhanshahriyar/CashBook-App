@@ -2,7 +2,7 @@
 // Pure (no React Native imports) so it is unit-tested in Node.
 // Every user-entered value is HTML-escaped and nothing is loaded from the
 // network, so the PDF can be made offline and no data leaves the device.
-import { escapeHtml, formatTaka, roundMoney } from './money';
+import { escapeHtml, formatTaka, getCurrencySymbol, roundMoney } from './money';
 import { DEFAULT_THEME, normalizeHex } from './theme';
 
 export interface ReportTx {
@@ -268,7 +268,7 @@ export function buildStatementHtml(input: StatementInput): string {
 <body>
   <div class="hero">
     <div class="brand">
-      <div class="logo">৳</div>
+      <div class="logo">${escapeHtml(getCurrencySymbol().trim())}</div>
       <div><div class="brand-name">CashBook</div><div class="brand-sub">Personal finance</div></div>
     </div>
     <div class="hero-right">

@@ -27,6 +27,10 @@ import { usePlanner } from '../../contexts/PlannerContext';
 import { COLORS, SURFACE, themed, statusBarStyle, badge, currentScheme } from '../../lib/constants';
 import { SCHEME_OPTIONS } from '../../lib/palette';
 import Constants from 'expo-constants';
+import * as Font from 'expo-font';
+import { useCurrency } from '../../contexts/CurrencyContext';
+import { CURRENCIES } from '../../lib/currency';
+import { ALL_FONT_FILES } from '../../lib/fonts';
 import { formatCurrency, getLocalDateString } from '../../lib/format';
 import { clearAllData } from '../../lib/db/queries';
 import { exportBackup, validateBackup, importBackup, readBackupFile, getLastBackupAt, CashBookBackup } from '../../lib/backup';
@@ -44,6 +48,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ThemedFill } from '../../components/ui/ThemedFill';
+import { AvatarContent } from '../../components/profile/Avatar';
 
 const HIDE_BALANCE_KEY = '@cashbook/hide_balance';
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -69,6 +74,9 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
   {
     title: 'NEW',
     items: [
+      { icon: 'bar-chart-outline', title: 'Daily and monthly spending', desc: 'Switch the Home chart to Daily or Monthly and compare with the period before.' },
+      { icon: 'camera-outline', title: 'Profile picture', desc: 'Add your own photo. Tap the picture on the Profile tab.' },
+      { icon: 'cash-outline', title: 'Currency', desc: 'Show amounts in Taka, Dollar, Euro, Rupee, Ruble and more. Find it in Profile.' },
       { icon: 'contrast-outline', title: 'Dark mode', desc: 'Choose Light, Dark, or System to follow your phone. Find it in Appearance.' },
       { icon: 'text-outline', title: 'Fonts', desc: 'Pick the font for the whole app, including classic serifs like Georgia, Times New Roman and Lora.' },
       { icon: 'color-palette-outline', title: 'Theme color', desc: 'Make CashBook yours with a solid color, a gradient, or any color you like.' },
@@ -80,6 +88,7 @@ const RELEASE_NOTES: { title: string; items: NoteItem[] }[] = [
   {
     title: 'IMPROVED',
     items: [
+      { icon: 'rocket-outline', title: 'Opens faster', desc: 'No more waiting on the opening screen.' },
       { icon: 'alarm-outline', title: 'Bill reminders', desc: 'Choose when reminding starts, from 1 day to 1 week before the due date.' },
       { icon: 'cloud-upload-outline', title: 'Backup & restore', desc: 'Safer export and import, and Profile shows when you last backed up.' },
       { icon: 'flash-outline', title: 'Faster statements', desc: 'Statements for long histories are now created in a fraction of the time.' },
@@ -101,7 +110,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { isBiometricEnabled, setBiometricEnabled, isEnrolled } = useAppLock();
   const { balance, transactions, goals, monthlyIncome, monthlyExpense, refresh } = useFinance();
-  const { profile, saveProfile, clearUserData } = useUser();
+  const { profile, photo, setPhoto, removePhoto, saveProfile, clearUserData } = useUser();
   const { selectedFont, setSelectedFont } = useFont();
   const { theme, accent, fill, updateTheme, resetTheme, schemePref } = useTheme();
   const {
@@ -122,7 +131,17 @@ export default function SettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  const { currency, setCurrency } = useCurrency();
+  const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
   const [showFontPicker, setShowFontPicker] = useState(false);
+  const [previewsReady, setPreviewsReady] = useState(false);
+  // The list shows each name in its own font, so load them all when it is opened
+  useEffect(() => {
+    if (!showFontPicker || previewsReady) return;
+    Font.loadAsync(ALL_FONT_FILES)
+      .catch(() => undefined)
+      .finally(() => setPreviewsReady(true));
+  }, [showFontPicker, previewsReady]);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -162,6 +181,7 @@ export default function SettingsScreen() {
       await setBiometricEnabled(false);
       // Reset font if needed (optional)
       setSelectedFont('Inter');
+      setCurrency('BDT');
       setHideBalance(false);
       resetTheme();
       setLastBackupAt(null);
@@ -174,7 +194,7 @@ export default function SettingsScreen() {
     } finally {
       setClearing(false);
     }
-  }, [router, refresh, refreshPlanner, resetNotificationState, clearUserData, setBiometricEnabled, setSelectedFont, resetTheme]);
+  }, [router, refresh, refreshPlanner, resetNotificationState, clearUserData, setBiometricEnabled, setSelectedFont, setCurrency, resetTheme]);
 
   // Edit profile form state
   const [editName, setEditName] = useState('');
@@ -211,6 +231,29 @@ export default function SettingsScreen() {
       Alert.alert('Notifications are blocked', 'Allow notifications for CashBook in your device Settings, then try again.');
     }
   }, []);
+
+  const pickPhoto = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      await setPhoto(asset.uri, asset.name);
+    } catch (err: any) {
+      Alert.alert('Picture not added', err?.message || 'Could not use that picture.');
+    }
+  };
+
+  const handlePhotoPress = () => {
+    if (!photo) {
+      pickPhoto();
+      return;
+    }
+    Alert.alert('Profile picture', undefined, [
+      { text: 'Remove', style: 'destructive', onPress: () => { removePhoto(); } },
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Change', onPress: () => { pickPhoto(); } },
+    ]);
+  };
 
   const openEditProfile = () => {
     setEditName(profile?.fullName || '');
@@ -476,10 +519,20 @@ export default function SettingsScreen() {
 
           {/* Identity */}
           <View style={styles.identity}>
-            <View style={styles.avatar}>
-              <ThemedFill />
-              <Text style={styles.avatarText}>{initials || 'G'}</Text>
-            </View>
+            <TouchableOpacity
+              style={styles.avatarButton}
+              onPress={handlePhotoPress}
+              accessibilityRole="button"
+              accessibilityLabel={photo ? 'Change profile picture' : 'Add profile picture'}
+            >
+              <View style={styles.avatar}>
+                <ThemedFill />
+                <AvatarContent initials={initials || 'G'} textStyle={styles.avatarText} />
+              </View>
+              <View style={styles.cameraBadge}>
+                <Ionicons name="camera" size={15} color={COLORS.text} />
+              </View>
+            </TouchableOpacity>
             <Text style={styles.profileName} numberOfLines={1}>{profile?.fullName || 'Guest User'}</Text>
             <Text style={styles.profileSubtitle} numberOfLines={1}>
               {subtitleParts.length ? subtitleParts.join(' · ') : 'Add your designation'}
@@ -608,8 +661,11 @@ export default function SettingsScreen() {
               FONT_OPTIONS.find((f) => f.key === selectedFont)?.label ?? 'Inter')}
             {renderRow('color-palette-outline', 'Theme color', chevron, () => router.push('/appearance'), false,
               theme.mode === 'gradient' ? 'Gradient' : 'Solid')}
-            {/* Display only: BDT is the only currency */}
-            {renderRow('cash-outline', 'Currency', <Text style={styles.rightValueText}>৳ BDT</Text>, undefined, false)}
+            {renderRow('cash-outline', 'Currency',
+              <View style={styles.rightValueBox}>
+                <Text style={styles.rightValueText}>{currency.symbol.trim() === currency.code ? currency.code : `${currency.symbol.trim()} ${currency.code}`}</Text>
+                {chevron}
+              </View>, () => setShowCurrencyPicker(true), false)}
             {/* Budgets are monthly; the row opens Budgets */}
             {renderRow('calendar-number-outline', 'Budget Period',
               <View style={styles.rightValueBox}>
@@ -847,7 +903,7 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
+            <ScrollView key={previewsReady ? 'previews' : 'plain'} style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
               {(['sans', 'serif'] as const).map((group) => {
                 const fonts = FONT_OPTIONS.filter((f) => f.group === group);
                 return (
@@ -873,7 +929,7 @@ export default function SettingsScreen() {
                               {font.label}
                             </Text>
                             <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 2, fontFamily: FONT_WEIGHT_MAPS[font.key]?.['400'] || font.key }}>
-                              {font.note ?? (active ? 'Currently active' : 'Balance ৳12,500')}
+                              {font.note ?? (active ? 'Currently active' : `Balance ${formatCurrency(12500)}`)}
                             </Text>
                           </View>
                           {active && (
@@ -885,6 +941,60 @@ export default function SettingsScreen() {
                       );
                     })}
                   </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Currency Picker Modal */}
+      {showCurrencyPicker && (
+        <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={() => setShowCurrencyPicker(false)}>
+          <View style={StyleSheet.absoluteFill}>
+          <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCurrencyPicker(false)} />
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalIconBox}>
+                <Ionicons name="cash-outline" size={28} color={COLORS.text} />
+              </View>
+              <View style={styles.modalTitleBox}>
+                <Text style={styles.modalTitle}>Currency</Text>
+                <Text style={styles.modalSubtitle}>Changes the sign only; amounts are not converted</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowCurrencyPicker(false)} accessibilityLabel="Close">
+                <Ionicons name="close" size={24} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              {CURRENCIES.map((c, index) => {
+                const active = currency.code === c.code;
+                return (
+                  <TouchableOpacity
+                    key={c.code}
+                    style={[styles.fontRow, index < CURRENCIES.length - 1 && { borderBottomWidth: 1, borderBottomColor: COLORS.border }]}
+                    onPress={() => {
+                      setShowCurrencyPicker(false);
+                      setCurrency(c.code);
+                    }}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={c.name}
+                  >
+                    <Text style={styles.currencySign}>{c.symbol.trim()}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.fontLabel, active && { fontWeight: '700' }]}>{c.name}</Text>
+                      <Text style={{ fontSize: 12, color: COLORS.textSecondary, marginTop: 2 }}>{c.code}</Text>
+                    </View>
+                    {active && (
+                      <View style={[styles.fontCheck, { backgroundColor: accent }]}>
+                        <Ionicons name="checkmark" size={18} color="#fff" />
+                      </View>
+                    )}
+                  </TouchableOpacity>
                 );
               })}
             </ScrollView>
@@ -1086,9 +1196,10 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 14,
     overflow: 'hidden',
   },
+  avatarButton: { marginBottom: 14 },
+  cameraBadge: { position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
   avatarText: { color: COLORS.white, fontSize: 28, fontWeight: '700', letterSpacing: 0.5 },
   profileName: { fontSize: 22, fontWeight: '700', color: COLORS.text, letterSpacing: -0.3 },
   profileSubtitle: { fontSize: 14, color: COLORS.textSecondary, marginTop: 4 },
@@ -1314,6 +1425,7 @@ const styles = themed(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  currencySign: { width: 52, fontSize: 18, fontWeight: '700', color: COLORS.text },
   fontGroup: { fontSize: 11, fontWeight: '700', color: COLORS.muted, letterSpacing: 1, marginTop: 12, marginBottom: 2 },
   fontRow: {
     flexDirection: 'row',
@@ -1338,7 +1450,7 @@ const styles = themed(() => StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 24,

@@ -11,6 +11,7 @@ import { getLocalDateString } from '../../lib/format';
 import { amountError, parseAmount } from '../../lib/money';
 import type { Transaction } from '../../lib/db/queries';
 import { DateField } from '../ui/DateField';
+import { getCurrencySymbol } from '../../lib/money';
 
 interface TransactionFormProps {
   transaction?: Transaction;
@@ -106,7 +107,7 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
       {/* Amount Display */}
       <View style={styles.amountSection}>
         <View style={styles.amountRow}>
-          <Text style={[styles.currencySymbol, amount ? styles.currencySymbolActive : null]}>৳</Text>
+          <Text style={[styles.currencySymbol, amount ? styles.currencySymbolActive : null]}>{getCurrencySymbol().trim()}</Text>
           <TextInput
             style={[styles.amountInput, !amount ? styles.amountPlaceholder : { color: tone }]}
             value={amount}

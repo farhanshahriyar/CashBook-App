@@ -25,6 +25,7 @@ import {
 } from '../lib/planner';
 import { useTheme } from '../contexts/ThemeContext';
 import { ThemedFill } from '../components/ui/ThemedFill';
+import { currencyCode } from '../lib/currency';
 
 const FREQUENCIES: { value: BillFrequency; label: string }[] = [
   { value: 'once', label: 'One time' },
@@ -251,7 +252,7 @@ function BillForm({ bill, onSubmit }: { bill?: Bill; onSubmit: (input: BillInput
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <TextField label="BILL NAME" value={title} onChangeText={setTitle} placeholder="e.g. House rent, Tuition fee" maxLength={60} />
-      <TextField label="AMOUNT (BDT)" value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" error={amountMsg} />
+      <TextField label={`AMOUNT (${currencyCode()})`} value={amountText} onChangeText={setAmountText} keyboardType="decimal-pad" placeholder="0" error={amountMsg} />
       <DateField label={bill ? 'NEXT DUE DATE' : 'FIRST DUE DATE'} value={dueDate} onChange={setDueDate} />
       <ChipRow label="REPEATS" options={FREQUENCIES} value={frequency} onChange={setFrequency} />
       <ChipRow

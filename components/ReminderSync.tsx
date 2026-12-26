@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { useNotifications } from '../contexts/NotificationContext';
 import { useFinance } from '../contexts/FinanceContext';
+import { useCurrency } from '../contexts/CurrencyContext';
 import { usePlanner } from '../contexts/PlannerContext';
 import { scheduleDigests } from '../lib/notifications';
 import { buildDigests } from '../lib/reminders';
@@ -17,6 +18,7 @@ export function ReminderSync() {
   const { hasPermission, pushEnabled, reminderTime } = useNotifications();
   const { transactions } = useFinance();
   const { bills, budgetStatuses, loading } = usePlanner();
+  const { currency, isReady: currencyReady } = useCurrency();
   const [wake, setWake] = useState(0);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function ReminderSync() {
   }, [transactions, todayStr]);
 
   useEffect(() => {
-    if (loading || !hasPermission) return;
+    if (loading || !hasPermission || !currencyReady) return;
     // Debounced: adding a transaction updates several pieces of state in a row
     const timer = setTimeout(() => {
       const digests = buildDigests({
@@ -45,7 +47,7 @@ export function ReminderSync() {
       scheduleDigests(digests).catch((err) => console.warn('Could not schedule reminders:', err));
     }, 800);
     return () => clearTimeout(timer);
-  }, [loading, hasPermission, pushEnabled, reminderTime, bills, budgetStatuses, today, wake]);
+  }, [loading, hasPermission, pushEnabled, reminderTime, bills, budgetStatuses, today, wake, currency, currencyReady]);
 
   return null;
 }

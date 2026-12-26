@@ -22,6 +22,7 @@ import { formatCurrency, formatDate, getLocalDateString } from '../../lib/format
 import { billStatus, daysBetween, sortBillsByDue, type BillStatus } from '../../lib/planner';
 import type { Transaction } from '../../lib/db/queries';
 import { useTheme } from '../../contexts/ThemeContext';
+import { AvatarContent } from '../../components/profile/Avatar';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -76,9 +77,7 @@ export default function DashboardScreen() {
                 <Text style={styles.nameText} numberOfLines={1}>{profile?.fullName || 'Guest User'}</Text>
               </View>
               <TouchableOpacity style={styles.avatarContainer} onPress={() => router.push('/(tabs)/settings')} accessibilityLabel="Open profile">
-                <Text style={styles.avatarText}>
-                  {profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : 'G'}
-                </Text>
+                <AvatarContent initials={profile?.fullName ? profile.fullName.charAt(0).toUpperCase() : 'G'} textStyle={styles.avatarText} />
               </TouchableOpacity>
             </View>
 
@@ -353,6 +352,7 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 12,
+    overflow: 'hidden',
   },
   avatarText: { fontSize: 17, fontWeight: '700', color: COLORS.text },
   balanceSection: { marginTop: 18 },

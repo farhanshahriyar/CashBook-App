@@ -44,11 +44,21 @@ export function amountError(input: string): string | null {
   return 'Use numbers only, with up to 2 decimals';
 }
 
+// The sign shown in front of amounts. Set from the user's currency choice.
+let currencySymbol = '৳';
+
+export function setCurrencySymbol(symbol: string) {
+  currencySymbol = symbol;
+}
+
+export function getCurrencySymbol(): string {
+  return currencySymbol;
+}
+
 /**
- * "৳1,234" / "৳1,234.50" / "-৳80". Always uses the Taka sign.
- * BUG FIX: Intl's BDT currency style depends on the phone's locale data; on
- * some Android versions it renders "BDT 1,234" instead of "৳1,234", so the
- * same amount looked different across screens and devices.
+ * "৳1,234" / "৳1,234.50" / "-৳80", with the chosen currency's sign (Taka by default;
+ * the name is historical). Intl is not used: its output depends on the phone's locale
+ * data, so the same amount looked different across screens and devices.
  */
 export function formatTaka(amount: number): string {
   const value = roundMoney(Math.abs(amount));
@@ -57,7 +67,7 @@ export function formatTaka(amount: number): string {
   // (it dominated building a 20,000-row PDF statement) and varies between JS engines.
   const [whole, fraction] = value.toFixed(decimals).split('.');
   const body = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '');
-  return (amount < 0 && value !== 0 ? '-' : '') + '৳' + body;
+  return (amount < 0 && value !== 0 ? '-' : '') + currencySymbol + body;
 }
 
 /** Rounds to 2 decimals, avoiding float noise such as 0.1 + 0.2. */

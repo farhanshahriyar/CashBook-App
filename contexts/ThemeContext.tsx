@@ -20,6 +20,8 @@ interface ThemeContextType {
   /** The mode on screen right now. */
   scheme: Scheme;
   setSchemePref: (pref: SchemePref) => void;
+  /** True once the saved colour and light/dark choice have been read. */
+  isReady: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
@@ -27,16 +29,18 @@ const ThemeContext = createContext<ThemeContextType | null>(null);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeChoice>(DEFAULT_THEME);
   const [schemePref, setPref] = useState<SchemePref>('system');
+  const [isReady, setReady] = useState(false);
   const system = useColorScheme();
   const scheme = resolveScheme(schemePref, system);
 
   useEffect(() => {
-    AsyncStorage.getItem(THEME_KEY)
+    const loadTheme = AsyncStorage.getItem(THEME_KEY)
       .then((json) => setTheme(parseTheme(json)))
       .catch(() => undefined);
-    AsyncStorage.getItem(SCHEME_KEY)
+    const loadScheme = AsyncStorage.getItem(SCHEME_KEY)
       .then((value) => setPref(parseSchemePref(value)))
       .catch(() => undefined);
+    Promise.all([loadTheme, loadScheme]).then(() => setReady(true));
   }, []);
 
   const setSchemePref = useCallback((pref: SchemePref) => {
@@ -69,8 +73,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       fill = [liftForDark(fill[0], DARK_COLORS.card, 1.6), liftForDark(fill[1], DARK_COLORS.card, 1.6)];
       accent = liftForDark(accent, DARK_COLORS.card, 3);
     }
-    return { theme, accent, fill, updateTheme, resetTheme, schemePref, scheme, setSchemePref };
-  }, [theme, updateTheme, resetTheme, schemePref, scheme, setSchemePref]);
+    return { theme, accent, fill, updateTheme, resetTheme, schemePref, scheme, setSchemePref, isReady };
+  }, [theme, updateTheme, resetTheme, schemePref, scheme, setSchemePref, isReady]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
