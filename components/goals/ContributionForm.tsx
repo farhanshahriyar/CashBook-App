@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, TextInput } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text, TextInput } from '../ui/Typography';
+import { COLORS, themed } from '../../lib/constants';
+import { formatCurrency } from '../../lib/format';
+import { amountError, parseAmount } from '../../lib/money';
 import type { Goal } from '../../lib/db/queries';
+import { ThemedFill } from '../ui/ThemedFill';
+import { currencyCode } from '../../lib/currency';
 
 interface ContributionFormProps {
   goal: Goal;
@@ -13,11 +18,18 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
   const remaining = Math.max(goal.targetAmount - goal.savedAmount, 0);
   const progress = goal.targetAmount > 0 ? (goal.savedAmount / goal.targetAmount) * 100 : 0;
 
-  const isValid = amount && parseFloat(amount) > 0 && parseFloat(amount) <= remaining;
+  // BUG FIX: over-limit amounts silently disabled the button with no explanation.
+  const parsed = parseAmount(amount);
+  let error: string | null = null;
+  if (amount.length > 0) {
+    if (parsed === null) error = amountError(amount);
+    else if (parsed > remaining) error = `Only ${formatCurrency(remaining)} is left to reach this goal`;
+  }
+  const isValid = parsed !== null && error === null;
 
   const handleSubmit = () => {
-    if (!isValid) return;
-    onSubmit(parseFloat(amount));
+    if (!isValid || parsed === null) return;
+    onSubmit(parsed);
   };
 
   return (
@@ -31,7 +43,7 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
           <View style={styles.goalTextContainer}>
             <Text style={styles.goalTitle}>{goal.title}</Text>
             <Text style={styles.goalProgressText}>
-              ৳{goal.savedAmount.toFixed(0)} saved of ৳{goal.targetAmount.toFixed(0)}
+              {formatCurrency(goal.savedAmount)} saved of {formatCurrency(goal.targetAmount)}
             </Text>
           </View>
         </View>
@@ -40,11 +52,11 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
         <View style={styles.progressBarContainer}>
           <View style={[styles.progressBarFill, { width: `${Math.min(progress, 100)}%` }]} />
         </View>
-        <Text style={styles.remainingText}>৳{remaining.toFixed(0)} remaining to reach goal</Text>
+        <Text style={styles.remainingText}>{formatCurrency(remaining)} remaining to reach goal</Text>
       </View>
 
       {/* Amount Input */}
-      <Text style={styles.fieldLabel}>CONTRIBUTION AMOUNT (BDT)</Text>
+      <Text style={styles.fieldLabel}>CONTRIBUTION AMOUNT ({currencyCode()})</Text>
       <View style={styles.inputContainer}>
         <TextInput
           style={styles.textInput}
@@ -54,8 +66,10 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
           placeholderTextColor={COLORS.textSecondary}
           keyboardType="decimal-pad"
           returnKeyType="done"
+          accessibilityLabel="Contribution amount"
         />
       </View>
+      {!!error && <Text style={styles.errorText}>{error}</Text>}
 
       {/* Submit Button */}
       <TouchableOpacity
@@ -67,13 +81,14 @@ export function ContributionForm({ goal, onSubmit }: ContributionFormProps) {
         disabled={!isValid}
         activeOpacity={0.8}
       >
+        <ThemedFill />
         <Text style={styles.submitButtonText}>Add Funds</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingBottom: 32,
@@ -83,10 +98,10 @@ const styles = StyleSheet.create({
   goalInfo: {
     marginBottom: 24,
     padding: 16,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.background,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: COLORS.soft,
   },
   goalHeaderRow: {
     flexDirection: 'row',
@@ -97,7 +112,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -116,29 +131,29 @@ const styles = StyleSheet.create({
   goalTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
+    color: COLORS.text,
     marginBottom: 4,
   },
   goalProgressText: {
     fontSize: 13,
-    color: '#64748B',
+    color: COLORS.textSecondary,
   },
   progressBarContainer: {
     height: 6,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: COLORS.track,
     borderRadius: 3,
     marginBottom: 8,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#16A34A',
+    backgroundColor: COLORS.primary,
     borderRadius: 3,
   },
   remainingText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#16A34A',
+    color: COLORS.textSecondary,
     textAlign: 'right',
   },
 
@@ -165,9 +180,17 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
+  errorText: {
+    fontSize: 13,
+    color: COLORS.expense,
+    marginTop: -14,
+    marginBottom: 18,
+  },
+
   // Submit Button
   submitButton: {
-    backgroundColor: '#16A34A',
+    overflow: 'hidden',
+    backgroundColor: COLORS.primary,
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',
@@ -180,4 +203,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-});
+}));

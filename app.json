@@ -3,10 +3,10 @@
     "name": "CashBook",
     "slug": "CashBook-v2",
     "scheme": "cashbook",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -23,7 +23,13 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0F172A"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "versionCode": 8
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -39,7 +45,14 @@
           "color": "#16A34A",
           "defaultChannel": "default"
         }
-      ]
-    ]
+      ],
+      "./plugins/withReleaseSigning"
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "1462fb73-975c-416b-ad7b-626192a8eac0"
+      }
+    }
   }
 }

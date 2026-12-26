@@ -1,4 +1,6 @@
 import { getDatabase } from './sqlite';
+import { getMonthRange } from '../format';
+import type { Bill, Budget, Debt } from '../planner';
 
 export interface Transaction {
   id: string;
@@ -94,8 +96,9 @@ export async function contributeToGoal(
   amount: number
 ): Promise<void> {
   const db = await getDatabase();
+  // Clamp savedAmount to never exceed targetAmount at the DB level
   await db.runAsync(
-    'UPDATE goals SET savedAmount = savedAmount + ? WHERE id = ?',
+    'UPDATE goals SET savedAmount = MIN(savedAmount + ?, targetAmount) WHERE id = ?',
     [amount, id]
   );
 }
@@ -133,17 +136,91 @@ export async function getMonthlyTotals(
   };
 }
 
-function getMonthRange(monthKey: string): { start: string; end: string } {
-  const [year, month] = monthKey.split('-').map(Number);
-  const start = `${year}-${String(month).padStart(2, '0')}-01`;
-  const lastDay = new Date(year, month, 0).getDate();
-  const end = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-  return { start, end };
+
+
+// ─── Bulk Insert (for backup restore) ───────────────────
+
+export async function bulkInsertTransactions(txs: Transaction[]): Promise<void> {
+  if (txs.length === 0) return;
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    for (const tx of txs) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO transactions (id, type, amount, category, note, date) VALUES (?, ?, ?, ?, ?, ?)',
+        [tx.id, tx.type, tx.amount, tx.category, tx.note || '', tx.date]
+      );
+    }
+  });
+}
+
+export async function bulkInsertGoals(goals: Goal[]): Promise<void> {
+  if (goals.length === 0) return;
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    for (const g of goals) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO goals (id, title, targetAmount, savedAmount, emoji, color) VALUES (?, ?, ?, ?, ?, ?)',
+        [g.id, g.title, g.targetAmount, g.savedAmount, g.emoji, g.color]
+      );
+    }
+  });
 }
 
 // ─── Clear All Data ─────────────────────────────────────
 
 export async function clearAllData(): Promise<void> {
   const db = await getDatabase();
-  await db.execAsync('DELETE FROM transactions; DELETE FROM goals;');
+  await db.execAsync(
+    'DELETE FROM transactions; DELETE FROM goals; DELETE FROM budgets; DELETE FROM bills; DELETE FROM debts;'
+  );
+}
+
+// ─── Restore (backup import) ────────────────────────────
+
+/**
+ * Replaces every table's rows with the backup's rows inside ONE database
+ * transaction. If any insert fails, SQLite rolls back and the user's current
+ * data is left exactly as it was (previously the tables were wiped first and
+ * a failed insert lost everything).
+ */
+export async function replaceAllData(data: {
+  transactions: Transaction[];
+  goals: Goal[];
+  budgets: Budget[];
+  bills: Bill[];
+  debts: Debt[];
+}): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(
+      'DELETE FROM transactions; DELETE FROM goals; DELETE FROM budgets; DELETE FROM bills; DELETE FROM debts;'
+    );
+    for (const tx of data.transactions) {
+      await db.runAsync(
+        'INSERT INTO transactions (id, type, amount, category, note, date) VALUES (?, ?, ?, ?, ?, ?)',
+        [tx.id, tx.type, tx.amount, tx.category, tx.note || '', tx.date]
+      );
+    }
+    for (const g of data.goals) {
+      await db.runAsync(
+        'INSERT INTO goals (id, title, targetAmount, savedAmount, emoji, color) VALUES (?, ?, ?, ?, ?, ?)',
+        [g.id, g.title, g.targetAmount, g.savedAmount, g.emoji || '🎯', g.color || '#16A34A']
+      );
+    }
+    for (const b of data.budgets) {
+      await db.runAsync('INSERT INTO budgets (category, monthlyLimit) VALUES (?, ?)', [b.category, b.monthlyLimit]);
+    }
+    for (const b of data.bills) {
+      await db.runAsync(
+        'INSERT INTO bills (id, title, amount, category, dueDate, anchorDay, frequency, remind, isActive, lastPaidDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [b.id, b.title, b.amount, b.category, b.dueDate, b.anchorDay, b.frequency, b.remind, b.isActive, b.lastPaidDate ?? null]
+      );
+    }
+    for (const d of data.debts) {
+      await db.runAsync(
+        'INSERT INTO debts (id, person, direction, amount, settledAmount, note, date, dueDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [d.id, d.person, d.direction, d.amount, d.settledAmount, d.note || '', d.date, d.dueDate ?? null]
+      );
+    }
+  });
 }

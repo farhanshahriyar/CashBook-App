@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import {
   View,
   StyleSheet,
-  Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
 } from 'react-native';
-import { COLORS, TRANSACTION_CATEGORIES, CATEGORY_COLORS } from '../../lib/constants';
+import { Text, TextInput } from '../ui/Typography';
+import { COLORS, TRANSACTION_CATEGORIES, themed } from '../../lib/constants';
+import { getLocalDateString } from '../../lib/format';
+import { amountError, parseAmount } from '../../lib/money';
 import type { Transaction } from '../../lib/db/queries';
+import { DateField } from '../ui/DateField';
+import { getCurrencySymbol } from '../../lib/money';
 
 interface TransactionFormProps {
   transaction?: Transaction;
@@ -23,26 +26,37 @@ interface TransactionFormProps {
 
 export function TransactionForm({ transaction, onSubmit }: TransactionFormProps) {
   const [type, setType] = useState<'income' | 'expense'>(transaction?.type ?? 'expense');
+  // Spending is red and income is green everywhere in the app
+  const tone = type === 'income' ? COLORS.income : COLORS.expense;
   const [amount, setAmount] = useState(transaction?.amount?.toString() ?? '');
-  const [title, setTitle] = useState(transaction?.note ?? '');
+  const [title, setTitle] = useState(transaction?.note?.split('\n')[0] ?? '');
   const [category, setCategory] = useState(transaction?.category ?? TRANSACTION_CATEGORIES[0]);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(transaction?.note?.split('\n').slice(1).join('\n') ?? '');
 
-  const today = new Date().toISOString().split('T')[0];
-  const isValid = amount && parseFloat(amount) > 0 && category;
+  const today = getLocalDateString();
+  // BUG FIX: new transactions were always dated today, so past spending could not be recorded.
+  const [date, setDate] = useState<string>(transaction?.date ?? today);
+  // BUG FIX: parseFloat accepted "12abc" (as 12) and "12,5" (as 12, from comma decimal keyboards).
+  const parsedAmount = parseAmount(amount);
+  const amountMessage = amount.length > 0 ? amountError(amount) : null;
+  const isValid = parsedAmount !== null && !!category;
 
   const handleSubmit = () => {
-    if (!isValid) return;
+    if (!isValid || parsedAmount === null) return;
+
+    // Combine title and optional note using a newline delimiter
+    // to store both fields in the single 'note' DB column
+    const finalNote = [title.trim(), note.trim()].filter(Boolean).join('\n');
+
     onSubmit({
       type,
-      amount: parseFloat(amount),
+      amount: parsedAmount,
       category,
-      note: title.trim() || '',
-      date: transaction?.date ?? today,
+      note: finalNote,
+      date,
     });
   };
 
-  const displayAmount = amount ? parseFloat(amount).toFixed(2) : '0.00';
 
   return (
     <ScrollView
@@ -58,7 +72,6 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
           onPress={() => setType('expense')}
           style={[
             styles.toggleBtn,
-            styles.toggleBtnLeft,
             type === 'expense' && styles.toggleBtnActiveExpense,
           ]}
           activeOpacity={0.7}
@@ -76,7 +89,6 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
           onPress={() => setType('income')}
           style={[
             styles.toggleBtn,
-            styles.toggleBtnRight,
             type === 'income' && styles.toggleBtnActiveIncome,
           ]}
           activeOpacity={0.7}
@@ -95,18 +107,20 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
       {/* Amount Display */}
       <View style={styles.amountSection}>
         <View style={styles.amountRow}>
-          <Text style={[styles.currencySymbol, amount ? styles.currencySymbolActive : null]}>৳</Text>
+          <Text style={[styles.currencySymbol, amount ? styles.currencySymbolActive : null]}>{getCurrencySymbol().trim()}</Text>
           <TextInput
-            style={[styles.amountInput, !amount && styles.amountPlaceholder]}
+            style={[styles.amountInput, !amount ? styles.amountPlaceholder : { color: tone }]}
             value={amount}
             onChangeText={setAmount}
             keyboardType="decimal-pad"
             placeholder="0.00"
-            placeholderTextColor="#CBD5E1"
+            placeholderTextColor={COLORS.faint}
             returnKeyType="done"
             caretHidden={false}
+            accessibilityLabel="Amount"
           />
         </View>
+        {!!amountMessage && <Text style={styles.errorText}>{amountMessage}</Text>}
       </View>
 
       {/* Divider */}
@@ -127,31 +141,29 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
         </View>
       </View>
 
+      {/* Date Field */}
+      <DateField label="DATE" value={date} onChange={(d) => d && setDate(d)} maxDate={today} />
+
       {/* Category Field */}
       <View style={styles.fieldSection}>
         <Text style={styles.fieldLabel}>CATEGORY</Text>
         <View style={styles.categoryGrid}>
           {TRANSACTION_CATEGORIES.map((cat) => {
             const isSelected = category === cat;
-            const catColor = CATEGORY_COLORS[cat] || COLORS.textSecondary;
             return (
               <TouchableOpacity
                 key={cat}
                 onPress={() => setCategory(cat)}
                 style={[
                   styles.categoryChip,
-                  isSelected && {
-                    borderColor: catColor,
-                    borderWidth: 2,
-                    backgroundColor: catColor + '10',
-                  },
+                  isSelected && { backgroundColor: tone, borderColor: tone },
                 ]}
                 activeOpacity={0.7}
               >
                 <Text
                   style={[
                     styles.categoryChipText,
-                    isSelected && { color: catColor, fontWeight: '600' },
+                    isSelected && styles.categoryChipTextActive,
                   ]}
                 >
                   {cat}
@@ -189,6 +201,7 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
         disabled={!isValid}
         activeOpacity={0.8}
       >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: tone }]} />
         <Text style={styles.submitButtonText}>
           {transaction
             ? 'Update Transaction'
@@ -201,36 +214,36 @@ export function TransactionForm({ transaction, onSubmit }: TransactionFormProps)
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingBottom: 32,
+    paddingBottom: 40,
+    flexGrow: 1,
   },
 
   // Toggle
   toggleContainer: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 28,
+    backgroundColor: COLORS.soft,
+    borderRadius: 16,
     padding: 4,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   toggleBtn: {
     flex: 1,
     paddingVertical: 12,
     alignItems: 'center',
-    borderRadius: 24,
+    borderRadius: 12,
   },
-  toggleBtnLeft: {},
-  toggleBtnRight: {},
+  // Active segment: a white pill, like the active tab in the nav bar
   toggleBtnActiveExpense: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: COLORS.card,
   },
   toggleBtnActiveIncome: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: COLORS.card,
   },
   toggleBtnText: {
     fontSize: 15,
@@ -238,17 +251,17 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   toggleBtnTextActiveExpense: {
-    color: '#EF4444',
+    color: COLORS.expense,
   },
   toggleBtnTextActiveIncome: {
-    color: '#16A34A',
+    color: COLORS.income,
   },
 
   // Amount
   amountSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 28,
+    paddingVertical: 20,
     marginBottom: 4,
   },
   amountRow: {
@@ -257,17 +270,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   currencySymbol: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '400',
-    color: '#CBD5E1',
-    marginRight: 8,
+    color: COLORS.muted,
+    marginRight: 6,
   },
   currencySymbolActive: {
-    color: '#94A3B8',
+    color: COLORS.textSecondary,
   },
   amountInput: {
-    fontSize: 36,
-    fontWeight: 'bold',
+    fontSize: 40,
+    fontWeight: '800',
     color: COLORS.text,
     minWidth: 80,
     textAlign: 'left',
@@ -275,7 +288,13 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   amountPlaceholder: {
-    color: '#CBD5E1',
+    color: COLORS.faint,
+  },
+  errorText: {
+    fontSize: 13,
+    color: COLORS.expense,
+    marginTop: 8,
+    textAlign: 'center',
   },
 
   // Divider
@@ -287,19 +306,19 @@ const styles = StyleSheet.create({
 
   // Fields
   fieldSection: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   fieldLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.textSecondary,
     letterSpacing: 1,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   inputContainer: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: COLORS.card,
   },
   textInput: {
@@ -309,10 +328,10 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   noteContainer: {
-    minHeight: 90,
+    minHeight: 80,
   },
   noteInput: {
-    minHeight: 80,
+    minHeight: 72,
   },
 
   // Categories
@@ -322,7 +341,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryChip: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 20,
     borderWidth: 1,
@@ -330,18 +349,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
   },
   categoryChipText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
     color: COLORS.textSecondary,
+  },
+  categoryChipTextActive: {
+    color: COLORS.white,
+    fontWeight: '600',
   },
 
   // Submit
   submitButton: {
-    backgroundColor: '#16A34A',
+    overflow: 'hidden',
+    backgroundColor: COLORS.primary,
     paddingVertical: 16,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 8,
   },
   submitButtonDisabled: {
     opacity: 0.4,
@@ -351,4 +375,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-});
+}));

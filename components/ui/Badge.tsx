@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
-import { COLORS, CATEGORY_COLORS } from '../../lib/constants';
+import { View, StyleSheet, ViewStyle } from 'react-native';
+import { Text } from './Typography';
+import { COLORS, CATEGORY_COLORS, themed } from '../../lib/constants';
 
 interface BadgeProps {
   label: string;
@@ -34,7 +35,7 @@ export function Badge({ label, type = 'category', style }: BadgeProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -59,4 +60,4 @@ const styles = StyleSheet.create({
   expenseText: {
     color: COLORS.expense,
   },
-});
+}));

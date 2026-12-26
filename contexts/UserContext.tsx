@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { deletePhoto, photoUri, storePhoto } from '../lib/profilePhoto';
 
 export interface UserProfile {
   fullName: string;
@@ -9,6 +10,11 @@ export interface UserProfile {
 
 interface UserContextType {
   profile: UserProfile | null;
+  /** Address of the profile picture, or null to show initials. */
+  photo: string | null;
+  /** Copies the picked picture into the app. Throws if it cannot be used. */
+  setPhoto: (sourceUri: string, originalName: string) => Promise<void>;
+  removePhoto: () => Promise<void>;
   hasCompletedOnboarding: boolean;
   isLoading: boolean;
   saveProfile: (profile: UserProfile) => Promise<void>;
@@ -18,21 +24,26 @@ interface UserContextType {
 
 const PROFILE_STORAGE_KEY = '@cashbook_user_profile';
 const ONBOARDING_COMPLETED_KEY = '@cashbook_onboarding_completed';
+// Kept apart from the profile, so saving the profile or restoring a backup leaves it alone
+const PHOTO_KEY = '@cashbook_profile_photo';
 
 const UserContext = createContext<UserContextType | null>(null);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [photoName, setPhotoName] = useState<string | null>(null);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function loadData() {
       try {
-        const [storedProfile, onboardingStatus] = await Promise.all([
+        const [storedProfile, onboardingStatus, storedPhoto] = await Promise.all([
           AsyncStorage.getItem(PROFILE_STORAGE_KEY),
           AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY),
+          AsyncStorage.getItem(PHOTO_KEY),
         ]);
+        setPhotoName(storedPhoto);
 
         if (storedProfile) {
           setProfile(JSON.parse(storedProfile));
@@ -69,15 +80,33 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setPhoto = useCallback(async (sourceUri: string, originalName: string) => {
+    const fileName = storePhoto(sourceUri, originalName);
+    await AsyncStorage.setItem(PHOTO_KEY, fileName);
+    deletePhoto(photoName);
+    setPhotoName(fileName);
+  }, [photoName]);
+
+  const removePhoto = useCallback(async () => {
+    await AsyncStorage.removeItem(PHOTO_KEY);
+    deletePhoto(photoName);
+    setPhotoName(null);
+  }, [photoName]);
+
   const clearUserData = useCallback(() => {
+    deletePhoto(photoName);
+    setPhotoName(null);
     setProfile(null);
     setHasCompletedOnboarding(false);
-  }, []);
+  }, [photoName]);
 
   return (
     <UserContext.Provider
       value={{
         profile,
+        photo: photoName ? photoUri(photoName) : null,
+        setPhoto,
+        removePhoto,
         hasCompletedOnboarding,
         isLoading,
         saveProfile,

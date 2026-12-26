@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
-import { COLORS } from '../../lib/constants';
+import { COLORS, themed } from '../../lib/constants';
 
 interface CardProps {
   children: React.ReactNode;
@@ -15,7 +15,7 @@ export function Card({ children, style }: CardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
@@ -23,4 +23,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-});
+}));
