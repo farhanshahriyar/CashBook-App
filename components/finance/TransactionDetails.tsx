@@ -1,0 +1,63 @@
+import React from 'react';
+import { View } from 'react-native';
+import { Text } from '../ui/Typography';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS, CATEGORY_BGS, CATEGORY_ICONS, INCOME_ICON } from '../../lib/constants';
+import { formatCurrency, parseLocalDate } from '../../lib/format';
+import type { Transaction } from '../../lib/db/queries';
+import tw from '../../lib/tw';
+
+export function TransactionDetails({ tx }: { tx: Transaction }) {
+  const isIncome = tx.type === 'income';
+  const icon = isIncome
+    ? INCOME_ICON
+    : (CATEGORY_ICONS[tx.category] || 'ellipsis-horizontal-outline');
+  const iconColor = isIncome ? COLORS.income : COLORS.text;
+  
+  const iconBg = isIncome ? 'bg-green-50' : (CATEGORY_BGS[tx.category] || 'bg-zinc-100');
+
+  const dateObj = parseLocalDate(tx.date);
+  const formattedDate = dateObj.toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+
+  const title = tx.note?.split('\n')[0] || 'No title provided';
+  const customNote = tx.note?.split('\n').slice(1).join('\n') || 'No additional note';
+
+  return (
+    <View style={tw`p-5 pt-8 items-center`}>
+      <View style={tw`w-20 h-20 rounded-full items-center justify-center mb-4 ${iconBg}`}>
+        <Ionicons name={icon as any} size={40} color={iconColor} />
+      </View>
+      <Text style={tw`text-base font-medium text-zinc-500 mb-1`}>{isIncome ? 'Income' : tx.category}</Text>
+      <Text style={[tw`text-4xl font-bold mb-8`, { color: isIncome ? COLORS.income : COLORS.expense }]}>
+        {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
+      </Text>
+
+      <View style={tw`w-full bg-zinc-50 rounded-2xl p-5 border border-zinc-100`}>
+        <View style={tw`flex-row justify-between mb-4`}>
+          <Text style={tw`text-zinc-500 font-medium`}>Date</Text>
+          <Text style={tw`text-zinc-900 font-bold`}>{formattedDate}</Text>
+        </View>
+        <View style={tw`h-[1px] bg-zinc-200 mb-4`} />
+        <View style={tw`flex-row justify-between mb-4`}>
+          <Text style={tw`text-zinc-500 font-medium`}>Title</Text>
+          <Text style={tw`text-zinc-900 font-bold max-w-[60%] text-right`}>{title}</Text>
+        </View>
+        <View style={tw`h-[1px] bg-zinc-200 mb-4`} />
+        <View style={tw`flex-row justify-between mb-4`}>
+          <Text style={tw`text-zinc-500 font-medium`}>Category</Text>
+          <Text style={tw`text-zinc-900 font-bold`}>{tx.category}</Text>
+        </View>
+        <View style={tw`h-[1px] bg-zinc-200 mb-4`} />
+        <View style={tw`flex-col`}>
+          <Text style={tw`text-zinc-500 font-medium mb-2`}>Note</Text>
+          <Text style={tw`text-zinc-700 leading-relaxed`}>{customNote}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
